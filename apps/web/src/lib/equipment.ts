@@ -12,8 +12,11 @@ export const EQUIP_FILTERS = [
   { key: 'equip.machine', terms: ['maquina', 'maquina articulada'] },
   { key: 'equip.smith', terms: ['smith machine', 'maquina smith'] },
   { key: 'equip.bodyweight', terms: ['peso corporal', 'bodyweight', 'body weight'] },
-  { key: 'equip.band', terms: ['elastica', 'elastico', 'elasticos', 'faixa elastica', 'faixas elasticas', 'faixa de resistencia', 'resistance band', 'resistance bands'] },
-  { key: 'equip.kettlebell', terms: ['kettlebell', 'kettlebells'] },
+  { key: 'equip.band', terms: ['elastica', 'elastico', 'elasticos', 'elasticas', 'faixa elastica', 'faixas elasticas', 'faixa de resistencia', 'faixas de resistencia',
+    'elastico de resistencia', 'elasticos de resistencia', 'elastico extensor', 'elasticos extensores', 'extensor elastico', 'extensores elasticos',
+    'tubo elastico', 'tubos elasticos', 'super band', 'super bands', 'mini band', 'mini bands', 'miniband', 'minibands', 'power band', 'power bands',
+    'resistance band', 'resistance bands', 'loop band', 'loop bands'] },
+  { key: 'equip.kettlebell', terms: ['kettlebell', 'kettlebells', 'kettlebel', 'kettlebels'] },
   { key: 'equip.bench', terms: ['banco', 'banco reto', 'flat bench', 'bench'] },
   { key: 'equip.inclineBench', terms: ['banco inclinado', 'incline bench'] },
   { key: 'equip.adjustableBench', terms: ['banco regulavel', 'banco ajustavel', 'adjustable bench'] },
@@ -31,13 +34,35 @@ export const EQUIP_FILTERS = [
 
 const aliases = new Map<string, string>(EQUIP_FILTERS.flatMap(({ terms }) => terms.map((term) => [term, terms[0]])));
 
+// "Par de halteres", "2 halteres de 8kg" and "kit de elásticos" describe how many units,
+// not a different equipment type.
+const countPrefix = /^(?:(?:\d+|um|uma|dois|duas|tres|quatro)\s*x?\s+|(?:um |uma )?(?:par|pares|pair|pairs|kit|jogo|conjunto|set)\s+(?:de\s+|of\s+)?)/;
+const weightSuffix = /\s+(?:de\s+|com\s+)?\d+(?:[.,]\d+)?\s*(?:a\s+\d+(?:[.,]\d+)?\s*)?(?:kg|kgs|quilos?|lb|lbs)(?:\s+cada)?$/;
+
 export function equipmentKey(value: string): string {
   // Preserve free-text notes in the inventory, but do not make them part of its type.
   const withoutNotes = value.replace(/\([^)]*\)/g, ' ').trim();
   const name = normalizeExName(withoutNotes);
   if (name === 'barras') return 'barra';
-  const withoutWeight = name.replace(/\s+(?:de\s+)?\d+\s*(?:kg|kgs|lb|lbs)$/, '');
-  return aliases.get(name) ?? aliases.get(withoutWeight) ?? name;
+  const withoutWeight = name.replace(weightSuffix, '');
+  const withoutCount = withoutWeight.replace(countPrefix, '').trim();
+  return aliases.get(name) ?? aliases.get(withoutWeight) ?? aliases.get(withoutCount)
+    ?? aliases.get(withoutCount.replace(weightSuffix, '')) ?? name;
+}
+
+/** Whether the inventory name maps to a type the coach understands. */
+export function recognizedEquipment(value: string) {
+  return EQUIP_FILTERS.find(({ terms }) => terms[0] === equipmentKey(value));
+}
+
+/** Units described by the name itself: “par de halteres” is two, “3 halteres” is three. */
+export function unitsPerItem(value: string): number {
+  const name = normalizeExName(value.replace(/\([^)]*\)/g, ' '));
+  if (/^(?:um |uma )?par(?:es)?\b/.test(name) || /^pair\b/.test(name)) return 2;
+  const digits = name.match(/^(\d+)\s*x?\s+\D/);
+  if (digits) return Math.max(1, Math.min(20, Number(digits[1])));
+  const words: Record<string, number> = { dois: 2, duas: 2, tres: 3, quatro: 4 };
+  return words[name.split(' ')[0] ?? ''] ?? 1;
 }
 
 /** Handles become loadable dumbbells only with registered plates. */
@@ -56,7 +81,7 @@ export function hasDumbbellPair(items: readonly EquipmentItem[]): boolean {
     if (equipmentKey(item.name) !== 'halter') continue;
     if (dumbbellHandle(item.name) && !plates) continue;
     if (item.quantity === undefined) return true;
-    const count = (weights.get(item.unitWeightKg) ?? 0) + item.quantity;
+    const count = (weights.get(item.unitWeightKg) ?? 0) + item.quantity * unitsPerItem(item.name);
     if (count >= 2) return true;
     weights.set(item.unitWeightKg, count);
   }

@@ -17,6 +17,8 @@
     "self-host": "node apps/server/src/index.mjs",
     "self-host:admin": "node apps/server/src/admin-key.mjs",
     "self-host:codex-probe": "node apps/server/src/codex-probe.mjs",
+    "self-host:claude-login": "node apps/server/src/claude-login.mjs",
+    "self-host:claude-probe": "node apps/server/src/claude-login.mjs --probe",
     "test:offline": "pnpm --filter @forja/web build && node scripts/check-offline.mjs"
   },
   "engines": {

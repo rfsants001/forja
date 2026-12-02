@@ -1,4 +1,5 @@
 import type { Exercise, MuscleGroup } from '@forja/core';
+import { normalizeExName } from './normalize.ts';
 
 // Only include built-in movements whose setup was checked for home use.
 const verified = new Set([
@@ -77,10 +78,43 @@ export const homeMovements = new Map([
   movement('single-leg-calf', 'Panturrilha unilateral com halter', 'calves', ['halter'], []),
 ].map((exercise) => [exercise.id, exercise]));
 
-export const pairedDumbbellExercises = new Set(['ds-0289', 'ds-0308', 'home-supine-floor-press', 'home-floor-fly',
+export const pairedDumbbellExercises = new Set(['ds-0289', 'ds-0293', 'ds-0300', 'ds-0308', 'ds-0413', 'ds-0426', 'ds-1459', 'home-supine-floor-press', 'home-floor-fly',
   'home-dumbbell-row', 'home-dumbbell-shrug', 'home-rear-delt-fly', 'home-dumbbell-press', 'home-arnold-press',
   'home-floor-triceps', 'home-dumbbell-rdl', 'home-neutral-floor-press']);
 
-export function canPlanAtHome(exercise: Exercise, requirements: readonly string[]): boolean {
-  return (exercise.custom === true && requirements.length > 0) || verified.has(exercise.id) || homeMovements.has(exercise.id);
+const openable = new Set(['halter', 'kettlebell', 'elastica', 'banco', 'banco inclinado', 'banco declinado', 'barra fixa', 'paralelas',
+  'barra ez', 'anilha', 'apoio de flexao', 'disco deslizante']);
+// Ballistic/olympic lifts, mobility and isometric holds are not unattended home working sets.
+const notWorking = /\b(double|stretch|alongamento|mobility|mobilidade|circles?|warm ?up|foam|roll(?:ing|er)?|massage|isometric|hold|jumps?|hops?|skips?|cleans?|snatch|jerk|windmill|figure 8|bottoms? up|get ?up|turkish|swing|throw|slam|toss|thruster|burpee|plyo|blaster|bowling|pronation|supination|rotation|iron cross|cuban|finger|carry|walk|sledge|spell caster|around (?:the )?world|side plank)\b/;
+// Supports the name implies even when the dataset row lists only the resistance.
+function impliedSupports(name: string, muscle: string): string[] {
+  const out: string[] = [];
+  if (/\b(cable|polia|machine|maquina|smith|lever|sled|treno|landmine|assisted|assistid[oa]|partner|ring|rings|argolas|trx|suspension|stability ball|bola|ball|bosu|roller|wheel|rope|corda|tire|pneu|box|caixa|step|platform|plataforma|preacher|peacher|scott|arm blaster)\b/.test(name)) out.push('unavailable');
+  if (/\b(incline|inclinad[oa])\b/.test(name)) out.push('banco inclinado');
+  else if (/\b(decline|declinad[oa])\b/.test(name)) out.push('banco declinado');
+  else if (/\b(seated|sentad[oa]|bench|banco|lying|deitad[oa]|prone|supine|pullover|support|supported|apoiad[oa]|chest supported)\b/.test(name)
+    && !/\b(floor|chao|solo|standing|em pe)\b/.test(name)) out.push('banco');
+  // Dumbbell chest presses/flyes and Tate presses are lying movements unless the floor is explicit.
+  else if (((muscle === 'chest' && /\b(press|fly|flyes)\b/.test(name)) || /\btate\b/.test(name))
+    && !/\b(floor|chao|solo|standing|em pe|push ?ups?|flexao)\b/.test(name)) out.push('banco');
+  return out;
+}
+
+/** Built-in exercises are vetted; catalog rows open only through equipment the person registered. */
+export function canPlanAtHome(exercise: Exercise, requirements: readonly string[], available: ReadonlySet<string> = new Set()): boolean {
+  if ((exercise.custom === true && requirements.length > 0) || verified.has(exercise.id) || homeMovements.has(exercise.id)) return true;
+  const name = normalizeExName(exercise.name);
+  if (notWorking.test(name)) return false;
+  // Kettlebell variants that need two bells or advanced skill are left to custom exercises.
+  if (requirements.includes('kettlebell') && /\b(alternating|seesaw|renegade|pirate|pass through|bent press|pistol|two arm military)\b/.test(name)) return false;
+  if (!requirements.some((key) => openable.has(key) && available.has(key))) return false;
+  return [...requirements, ...impliedSupports(name, exercise.primaryMuscle)].every((key) => key === 'peso corporal' || available.has(key));
+}
+
+const singleImplement = /\b(one arm|single arm|one leg|single leg|unilateral|goblet|concentration|concentrad[oa]|kettlebell)\b/;
+/** Two dumbbells are needed unless the movement is explicitly one-handed or holds one weight. */
+export function needsDumbbellPair(exercise: Exercise, requirements: readonly string[]): boolean {
+  if (pairedDumbbellExercises.has(exercise.id)) return true;
+  if (verified.has(exercise.id) || homeMovements.has(exercise.id) || exercise.custom === true || !requirements.includes('halter')) return false;
+  return !singleImplement.test(normalizeExName(exercise.name));
 }

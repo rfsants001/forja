@@ -33,6 +33,13 @@ function compositionProfile(input, count) {
   const role = input.week?.role ?? input.focus;
   const requirements = [...(priorities[role]?.[(input.week?.variant ?? 0) % 2] ?? [])].map(family => ({ family, count: 1 }));
   if (role === 'pull') requirements.push({ family: 'biceps-curl', count: count >= 6 ? 2 : 1 });
+  if (role === 'full' && count >= 6) {
+    // A full-body session keeps a second lower pattern and the complementary upper patterns.
+    const other = priorities.full[((input.week?.variant ?? 0) + 1) % 2];
+    for (const family of [other[0], ...(count >= 8 ? ['lunge'] : []), ...other.slice(1)]) {
+      if (!requirements.some(item => item.family === family)) requirements.push({ family, count: 1 });
+    }
+  }
   if (role === 'push') {
     if (!requirements.some(({ family }) => family === 'chest-press')) requirements.push({ family: 'chest-press', count: 1 });
     if (count >= 6 && !requirements.some(({ family }) => family === 'overhead-press')) requirements.push({ family: 'overhead-press', count: 1 });
@@ -103,8 +110,11 @@ function balancedSelection(exercises, input, baseline, sorted) {
     }
     return 2;
   }));
+  // Model choices first; among the remaining candidates prefer external load over bodyweight.
+  const unloaded = candidate => Number(!candidate.resistance || candidate.resistance === 'peso corporal');
   const available = [...sorted].sort((a, b) => referenceMatch(b) - referenceMatch(a)
-    || (modelOrder.get(a.id) ?? 100) - (modelOrder.get(b.id) ?? 100));
+    || (modelOrder.get(a.id) ?? 100) - (modelOrder.get(b.id) ?? 100)
+    || (modelOrder.has(a.id) || modelOrder.has(b.id) ? 0 : unloaded(a) - unloaded(b)));
   function add(candidate) {
     if (selected.length === count || identities.has(exerciseIdentity(candidate))) return;
     const entry = exercises.find(item => item.exerciseId === candidate.id) ?? baseline(candidate);

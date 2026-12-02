@@ -1,5 +1,5 @@
 import { createCoach } from './coach.mjs';
-import { codexFromEnv, compatibleFromEnv, resolveProvider } from './providers/index.mjs';
+import { claudeFromEnv, codexFromEnv, compatibleFromEnv, resolveProvider } from './providers/index.mjs';
 import { ollamaProvider } from './providers/ollama.mjs';
 import { assert } from './storage.mjs';
 
@@ -24,7 +24,9 @@ export function createCoachEngines(store, { env = {}, ollama, coachProvider } = 
   const codex = configured.id === 'codex-cli' ? configured : codexFromEnv(env);
   const ollamaEngine = configured.id === 'ollama' ? configured : ollamaProvider(ollama ?? env.FORJA_OLLAMA_URL ?? 'http://127.0.0.1:11434');
   const compatible = configured.id === 'compatible' ? configured : compatibleFromEnv(env);
-  const engines = new Map([['ollama', createCoach(ollamaEngine)], ['codex-cli', createCoach(codex)], ['compatible', createCoach(compatible)]]);
+  const claude = configured.id === 'claude-code' ? configured : claudeFromEnv(env);
+  const engines = new Map([['ollama', createCoach(ollamaEngine)], ['codex-cli', createCoach(codex)],
+    ['claude-code', createCoach(claude)], ['compatible', createCoach(compatible)]]);
   let login;
   let running = false;
 

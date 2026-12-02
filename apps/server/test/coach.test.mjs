@@ -19,7 +19,8 @@ const result = {
 test('select an explicit provider; Ollama remains the default', () => {
   assert.equal(resolveProvider({}).id, 'ollama');
   assert.equal(resolveProvider({ FORJA_COACH_PROVIDER: 'codex-cli' }).id, 'codex-cli');
-  assert.throws(() => resolveProvider({ FORJA_COACH_PROVIDER: 'claude-cli' }), /ollama ou codex-cli/);
+  assert.equal(resolveProvider({ FORJA_COACH_PROVIDER: 'claude-code' }).id, 'claude-code');
+  assert.throws(() => resolveProvider({ FORJA_COACH_PROVIDER: 'claude-cli' }), /ollama, codex-cli, claude-code ou compatible/);
 });
 
 test('Codex CLI workout uses a private ChatGPT login and a bounded structured invocation', { skip: process.platform !== 'linux' }, async (t) => {

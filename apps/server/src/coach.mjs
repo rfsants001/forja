@@ -276,25 +276,35 @@ export function createCoach(provider) {
       (input.goal === 'weight-loss' ? 'Use o peso atual e a meta somente como contexto de acompanhamento. Se for o caso, reconheça que o peso já está na meta ou abaixo dela. ' +
         'Não prescreva dieta, calorias, prazo para emagrecer, intensidade baseada só no peso ou perda adicional após atingir a meta.' : ''),
       input, withCardio ? cardioPlanSchema : planSchema, signal);
-    const name = typeof result?.name === 'string' ? result.name.trim() : '';
-    assert(text(name, 80) && text(result.summary, 2500)
-      && Array.isArray(result.exercises) && integer(result.exercises.length, exerciseCount ? 1 : 3, exerciseCount ? 8 : 6), 'INVALID_PROVIDER_RESPONSE', 502);
+    // Small local models often miss one field or bound. Keep their valid choices, clamp the
+    // prescription and let the deterministic completion fill the session instead of failing it.
+    assert(result && Array.isArray(result.exercises), 'INVALID_PROVIDER_RESPONSE', 502);
+    const english = body.lang === 'en';
+    const name = (typeof result.name === 'string' ? result.name.trim().slice(0, 80) : '') || (english ? 'Workout' : 'Treino');
+    const modelSummary = typeof result.summary === 'string' && result.summary.trim() ? result.summary.trim().slice(0, 2500) : '';
     const permitted = new Map(input.exercises.map((exercise) => [exercise.id, exercise]));
     const used = new Set();
-    let exercises = result.exercises.map((item) => {
-      assert(item && permitted.has(item.exerciseId) && !used.has(item.exerciseId) && integer(item.sets, 1, 5)
-        && integer(item.reps, 4, 20) && integer(item.restSec, 30, 240), 'INVALID_PROVIDER_RESPONSE', 502);
+    const bounded = (value, min, max, fallback) => {
+      const number = typeof value === 'string' ? Number(value) : value;
+      return Number.isFinite(number) ? Math.min(max, Math.max(min, Math.round(number))) : fallback;
+    };
+    let exercises = result.exercises.flatMap((item) => {
+      if (!item || typeof item.exerciseId !== 'string' || !permitted.has(item.exerciseId) || used.has(item.exerciseId)) return [];
       used.add(item.exerciseId);
-      const { exerciseId, sets, reps, restSec } = item;
-      if (!input.venue) return { exerciseId, sets, reps, restSec };
+      const exerciseId = item.exerciseId;
+      const sets = bounded(item.sets, 1, 5, 3);
+      const reps = bounded(item.reps, 4, 20, Math.round((minReps + maxReps) / 2));
+      const restSec = bounded(item.restSec, 30, 240, 90);
+      if (!input.venue) return [{ exerciseId, sets, reps, restSec }];
       const main = compound.has(permitted.get(exerciseId).family);
-      return {
+      return [{
         exerciseId, sets: Math.max(exerciseCount ? 2 : 1, Math.min(sets, input.goal === 'strength' ? 3 : 4)),
         reps: Math.min(Math.max(reps, minReps), maxReps),
         restSec: Math.max(restSec, main ? 120 : input.goal === 'strength' ? 90 : 60),
-      };
-    });
-    if (!input.venue) return { name, summary: result.summary, exercises };
+      }];
+    }).slice(0, exerciseCount ?? 6);
+    assert(exercises.length >= (input.venue ? 1 : 3) && (input.venue || modelSummary), 'INVALID_PROVIDER_RESPONSE', 502);
+    if (!input.venue) return { name, summary: modelSummary, exercises };
     const groupOf = (exercise) => permitted.get(exercise.exerciseId);
     const usedFamilies = new Set();
     const seenMovements = new Set();
@@ -351,7 +361,7 @@ export function createCoach(provider) {
     const estimatedMinutes = distinguishPrescription(exercises, input, minReps, maxReps,
       (entries) => fitSession(entries, input.minutes - cardioSlot, exerciseCount ? 2 : 1, permitted)) + cardioSlot;
     const week = programmed.week ? { week: programmed.week } : {};
-    const summary = finalPlanSummary(input, exercises, programmed.week, body.lang === 'en');
+    const summary = finalPlanSummary(input, exercises, programmed.week, english);
     const comparison = referenceComparison(input, exercises);
     if (!withCardio) return { name, summary, exercises, estimatedMinutes, ...week, ...comparison };
     const cardio = input.cardioCandidates.find(({ id }) => id === result.cardioExerciseId) ?? input.cardioCandidates[0];

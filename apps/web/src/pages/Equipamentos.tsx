@@ -5,7 +5,7 @@ import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { EquipmentItem } from '@forja/core';
 import { db, uid } from '../db/db';
 import { getSettings, updateSettings } from '../db/repo';
-import { equipmentItems, equipmentKey, EQUIP_FILTERS } from '../lib/equipment';
+import { equipmentItems, equipmentKey, recognizedEquipment, unitsPerItem } from '../lib/equipment';
 import { useT } from '../lib/i18n';
 import '../styles/self-host.css';
 
@@ -95,7 +95,9 @@ export function Equipamentos() {
           : items.length === 0 ? <p className="hint">{t('inventory.empty')}</p>
           : <ul className="self-host-list">
               {items.map((item) => {
-                const recognized = EQUIP_FILTERS.find(({ terms }) => terms[0] === equipmentKey(item.name));
+                const recognized = recognizedEquipment(item.name);
+                const singleDumbbell = recognized?.terms[0] === 'halter' && item.quantity !== undefined
+                  && item.quantity * unitsPerItem(item.name) < 2;
                 const unit = item.unitWeightKg === undefined ? '' : t('inventory.weightEach', [number.format(item.unitWeightKg)]);
                 const description = unit ? item.name + ' · ' + unit : item.name;
                 return <li key={item.id}>
@@ -103,7 +105,9 @@ export function Equipamentos() {
                     <small className="hint">{item.quantity === undefined ? t('inventory.quantityUnknown') : t('inventory.quantityValue', [item.quantity])}
                       {unit && ' · ' + unit}</small>
                     {recognized && <small className="hint">{t('inventory.recognizedAs', [t(recognized.key)])}</small>}
-                    {equipmentKey(item.name) === 'barra' && <small className="hint">{t('inventory.barType')}</small>}</span>
+                    {equipmentKey(item.name) === 'barra' ? <small className="hint">{t('inventory.barType')}</small>
+                      : !recognized && <small className="feedback error">{t('inventory.unrecognized')}</small>}
+                    {singleDumbbell && <small className="hint">{t('inventory.singleDumbbell')}</small>}</span>
                   <div className="self-host-actions">
                     <button className="btn ghost inventory-icon" type="button" disabled={busy} aria-label={t('inventory.rename', [description])}
                       onClick={() => edit(item)}><Pencil size={16} aria-hidden /></button>

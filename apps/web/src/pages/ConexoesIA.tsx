@@ -6,7 +6,7 @@ import { useT } from '../lib/i18n';
 import { syncMessage } from './Dispositivos';
 import '../styles/self-host.css';
 
-type EngineId = 'ollama' | 'codex-cli' | 'compatible';
+type EngineId = 'ollama' | 'codex-cli' | 'claude-code' | 'compatible';
 interface Provider {
   id: EngineId; available: boolean; models: string[]; reason?: string;
 }
@@ -27,6 +27,7 @@ export function ConexoesIA() {
   const [engines, setEngines] = useState<Engines>();
   const [login, setLogin] = useState<Login>();
   const [ollamaModel, setOllamaModel] = useState('');
+  const [claudeModel, setClaudeModel] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -37,6 +38,9 @@ export function ConexoesIA() {
     setEngines(loaded);
     setOllamaModel((current) => list.includes(current) ? current
       : loaded.active.id === 'ollama' && list.includes(loaded.active.model) ? loaded.active.model : list[0] ?? '');
+    const claudeModels = loaded.providers.find(({ id }) => id === 'claude-code')?.models ?? [];
+    setClaudeModel((current) => claudeModels.includes(current) ? current
+      : loaded.active.id === 'claude-code' && claudeModels.includes(loaded.active.model) ? loaded.active.model : claudeModels[0] ?? '');
     if (loaded.canManage) setLogin(await api<Login>('/coach/engines/codex-login'));
   }, []);
 
@@ -72,6 +76,8 @@ export function ConexoesIA() {
   const ollama = engines?.providers.find(({ id }) => id === 'ollama');
   const codex = engines?.providers.find(({ id }) => id === 'codex-cli');
   const compatible = engines?.providers.find(({ id }) => id === 'compatible');
+  const claude = engines?.providers.find(({ id }) => id === 'claude-code');
+  const claudeActive = engines?.active.id === 'claude-code' && claude?.available;
   const manage = engines?.canManage ?? false;
   const ollamaActive = engines?.active.id === 'ollama' && !!ollama?.models.length
     && (!engines.active.model || engines.active.model === ollamaModel);
@@ -158,8 +164,27 @@ export function ConexoesIA() {
             {t('engines.use')}</button>}
         </section>
         <section className="card engine-card">
-          <div className="engine-heading"><h2>Claude Code</h2></div>
-          <p>{t('engines.claudeUnavailable')}</p>
+          <div className="engine-heading"><h2>Claude Code</h2>{claudeActive && <span>{t('engines.inUse')}</span>}</div>
+          <p>{t('engines.claudePurpose')}</p>
+          <p className="hint">{!claude ? t('coach.checking') : claude.available ? t('engines.claudeReady')
+            : t(claude.reason === 'CLAUDE_CLI_MISSING' ? 'engines.claudeMissing'
+              : claude.reason === 'CLAUDE_LOGIN_REQUIRED' ? 'engines.claudeNeedsLogin' : 'coach.claudeUnavailable')}</p>
+          {claude?.available && (
+            <label>{t('coach.model')}<select value={claudeModel} disabled={!manage || busy} onChange={(event) => setClaudeModel(event.target.value)}>
+              {claude.models.map((model) => <option key={model}>{model}</option>)}
+            </select></label>
+          )}
+          <div className="engine-actions">
+            {claude?.available && !(claudeActive && engines?.active.model === claudeModel) && (
+              <button className="btn" type="button" disabled={!manage || busy || !claudeModel}
+                onClick={() => void run(() => activate('claude-code', claudeModel), 'engines.saved')}>{t('engines.use')}</button>
+            )}
+            {claude?.reason === 'CLAUDE_CLI_MISSING' && <a className="engine-policy" href="https://code.claude.com/docs/en/setup"
+              target="_blank" rel="noreferrer">{t('engines.claudeInstall')} <ExternalLink size={14} aria-hidden /></a>}
+            {!claude?.available && <button className="btn ghost" type="button" disabled={busy}
+              onClick={() => void run(refresh)}>{t('engines.refreshClaude')}</button>}
+          </div>
+          <p className="hint">{t('engines.claudeOwnOnly')}</p>
           <a className="engine-policy" href="https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use"
             target="_blank" rel="noreferrer">{t('engines.claudePolicy')} <ExternalLink size={14} aria-hidden /></a>
         </section>

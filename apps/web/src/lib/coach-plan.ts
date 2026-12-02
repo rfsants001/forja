@@ -3,7 +3,7 @@ import { upsertExercise, upsertRoutine } from '../db/repo';
 import { syncWrite } from '../db/sync-write';
 import { equipmentItems, exerciseRequirements, hasDumbbellPair, inventoryKeys, supportsEquipment } from './equipment';
 import { SyncError } from './sync-client';
-import { homeMovements, pairedDumbbellExercises } from './home-exercises';
+import { homeMovements, needsDumbbellPair } from './home-exercises';
 import { cardioExercises } from './coach-cardio';
 
 export type PlanGoal = 'strength' | 'muscle' | 'general' | 'weight-loss';
@@ -56,7 +56,7 @@ export async function saveCoachPlan(plan: CoachPlanResult, categoryId: string, u
     for (const [index, { exerciseId }] of plan.exercises.entries()) {
       const exercise = catalog[index] ?? homeMovements.get(exerciseId);
       if (!exercise || exercise.mode !== 'reps' || (useInventory && (!supportsEquipment(exerciseRequirements(exercise), equipment)
-        || (!dumbbellPair && pairedDumbbellExercises.has(exerciseId))))) {
+        || (!dumbbellPair && needsDumbbellPair(exercise, exerciseRequirements(exercise)))))) {
         throw new SyncError('STALE_PROPOSAL');
       }
       if (!catalog[index]) await upsertExercise(exercise);

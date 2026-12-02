@@ -5,7 +5,7 @@ import type { PlanFocus, PlanVenue } from './coach-plan.ts';
 import { equipmentKey, exerciseRequirements, hasDumbbellPair, inventoryKeys, supportsEquipment } from './equipment.ts';
 import { normalizeExName } from './normalize.ts';
 import { movementFamily, resistance } from './coach-movements.ts';
-import { canPlanAtHome, homeMovements, pairedDumbbellExercises } from './home-exercises.ts';
+import { canPlanAtHome, homeMovements, needsDumbbellPair } from './home-exercises.ts';
 
 export type PlanDayRole = 'upper' | 'lower' | 'full' | 'push' | 'pull' | 'legs' | 'cardio';
 export const matchesPlanRole = (exercise: Exercise, role: PlanDayRole) => allowsCoachRole(exercise, role);
@@ -17,7 +17,7 @@ export function eligiblePlanExercises(catalog: readonly Exercise[], equipment: r
   const available = inventoryKeys(equipment.map(({ name }) => name));
   const dumbbellPair = hasDumbbellPair(equipment);
   const list = venue === 'home' ? new Map([...homeMovements, ...catalog.map((exercise) => [exercise.id, exercise] as const)]) : catalog;
-  return [...list.values()].filter((exercise) => {
+  const eligible = [...list.values()].filter((exercise) => {
     const muscle = exercise.primaryMuscle;
     if (exercise.mode !== 'reps' || muscle === 'other' || muscle === 'cardio') return false;
     if (!isCoachWorkingExercise(exercise, level)) return false;
@@ -25,15 +25,33 @@ export function eligiblePlanExercises(catalog: readonly Exercise[], equipment: r
     if (focus === 'upper' && !upper.has(muscle)) return false;
     if (!useInventory) return true;
     const requirements = exerciseRequirements(exercise);
-    return (venue !== 'home' || canPlanAtHome(exercise, requirements)) && supportsEquipment(requirements, available)
-      && (dumbbellPair || !pairedDumbbellExercises.has(exercise.id));
+    return (venue !== 'home' || canPlanAtHome(exercise, requirements, available)) && supportsEquipment(requirements, available)
+      && (dumbbellPair || !needsDumbbellPair(exercise, requirements));
   });
+  if (venue !== 'home' || !level || level === 'beginner') return eligible;
+  // Past beginner, unloaded regressions only fill a pattern when no loaded variant of it is available.
+  const loadedFamilies = new Set(eligible.filter((exercise) => resistance(exercise) !== 'peso corporal')
+    .map(movementFamily).filter(Boolean));
+  return eligible.filter((exercise) => {
+    if (easierVariant(exercise)) return false;
+    const family = movementFamily(exercise);
+    return !(unloadedRegressions.has(exercise.id) && family && loadedFamilies.has(family));
+  });
+}
+
+const unloadedRegressions = new Set(['home-air-squat', 'home-reverse-lunge', 'home-glute-bridge']);
+/** Wall and kneeling push-ups are regressions of the floor push-up that is always available. */
+function easierVariant(exercise: Exercise) {
+  const name = normalizeExName(exercise.name);
+  return exercise.id === 'home-wall-pushup' || (/\b(pushups?|push ups?|flexao)\b/.test(name)
+    && /\b(wall|parede|on knees?|kneeling|ajoelhad[oa]|joelhos)\b/.test(name));
 }
 
 export function planCandidates(eligible: readonly Exercise[], equipment: string[], previousNames: string[], retainIds: ReadonlySet<string> = new Set(), preferHome = false) {
   const previous = new Set(previousNames.map(normalizeExName));
   const rank = (exercise: Exercise) => 4 * Number(previous.has(normalizeExName(exercise.name)))
-    + 3 * Number(preferHome && homeMovements.has(exercise.id))
+    // At home, loaded variants of registered equipment lead; vetted unloaded drills come next.
+    + (preferHome ? (resistance(exercise) !== 'peso corporal' ? 3 : homeMovements.has(exercise.id) ? 1 : 0) : 0)
     + 2 * Number(Boolean(movementFamily(exercise))) + Number(exercise.demo.kind === 'asset');
   const sorted = [...eligible].sort((a, b) => rank(b) - rank(a));
   const picked = new Map<string, Exercise>(eligible.filter(({ id }) => retainIds.has(id)).map((exercise) => [exercise.id, exercise]));

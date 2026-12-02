@@ -26,7 +26,8 @@ interface Props {
   model: string;
   destination?: string;
   provider?: string;
-  external: boolean;
+  /** Display name of an external subscription engine (Codex, Claude); absent for local engines. */
+  external?: string;
 }
 
 // Unified entry used by both import-whole-plan and split modes.
@@ -554,7 +555,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
             {!multiMode && exercises && options.length < exerciseCount && <p className="hint">{t('coach.levelNeeds', [exerciseCount])}</p>}
             <div className="self-host-actions">
               {!multiMode && <button className="btn" disabled={!model || busy || readingReference || options.length < exerciseCount} type="submit">
-                {t(external ? 'coach.sendPlan' : 'coach.generatePlan')}
+                {external ? t('coach.sendPlan', [external]) : t('coach.generatePlan')}
               </button>}
               {multiMode && (
                 <button className="btn" type="button"

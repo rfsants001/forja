@@ -14,7 +14,7 @@ import { CoachPlan } from '../components/CoachPlan';
 import { equipmentItems } from '../lib/equipment';
 import { syncMessage } from './Dispositivos';
 
-interface Providers { id: 'ollama' | 'codex-cli' | 'compatible'; destination: string; models: string[]; available: boolean; reason?: string; selectedModel?: string }
+interface Providers { id: 'ollama' | 'codex-cli' | 'claude-code' | 'compatible'; destination: string; models: string[]; available: boolean; reason?: string; selectedModel?: string }
 
 export function Assistente() {
   const t = useT();
@@ -76,15 +76,18 @@ export function Assistente() {
   }, [refreshProvider, importing, online]);
 
   const noServer = connectionError?.code === 'NO_SERVER';
-  const external = providers?.id === 'codex-cli';
+  const claude = providers?.id === 'claude-code';
+  const external = providers?.id === 'codex-cli' || claude;
+  const externalName = claude ? 'Claude' : 'Codex';
   const unavailableKey = !external ? 'coach.unavailable'
+    : claude ? (providers.reason === 'CLAUDE_LOGIN_REQUIRED' ? 'coach.claudeLoginRequired' : 'coach.claudeUnavailable')
     : providers.reason === 'CODEX_LOGIN_REQUIRED' ? 'coach.codexLoginRequired' : 'coach.codexUnavailable';
   const providerStatus = !online ? t('offline.aiNeedsConnection') : noServer ? t('coach.serverRequired')
     : connectionError ? syncMessage(connectionError, t)
     : !providers ? t('coach.checking')
     : !providers.available ? t(unavailableKey)
     : !providers.models.length ? t('coach.modelUnavailable')
-    : !model ? t('coach.modelMissing') : external ? 'Codex CLI · ChatGPT' : providers.id === 'compatible' ? t('engines.compatTitle') : 'Ollama';
+    : !model ? t('coach.modelMissing') : claude ? 'Claude Code · Claude' : external ? 'Codex CLI · ChatGPT' : providers.id === 'compatible' ? t('engines.compatTitle') : 'Ollama';
 
   function generate() {
     if (!online || !preview || !routines) return;
@@ -112,7 +115,7 @@ export function Assistente() {
       </header>
       {!importing && <div className="coach-engine-status">
         <div><strong>{t('engines.current')}</strong><p role="status">{providerStatus}</p></div>
-        {providers?.available && model && <span>{external && model === 'default' ? t('coach.codexDefaultModel') : model}</span>}
+        {providers?.available && model && <span>{external && !claude && model === 'default' ? t('coach.codexDefaultModel') : model}</span>}
       </div>}
       <nav className="coach-modes" aria-label={t('coach.title')}>
         <Link to="/perfil/assistente" aria-current={!reviewMode ? 'page' : undefined}>{t('port.planTab')}</Link>
@@ -120,7 +123,7 @@ export function Assistente() {
       </nav>
       {!reviewMode ? (
         <CoachPlan exercises={exercises} workouts={workouts} settings={settings} model={online ? model : ''} destination={providers?.destination}
-          provider={providers?.id} external={external} />
+          provider={providers?.id} external={external ? externalName : undefined} />
       ) : (
           <section className="card self-host-card">
             <h2>{t('coach.weekly')}</h2>
@@ -146,7 +149,7 @@ export function Assistente() {
                 </details>
                 {providers && <p>{t('coach.destination', [providers.destination])}</p>}
                 <div className="self-host-actions">
-                  <button className="btn" type="button" disabled={busy || !online || !model || !preview.workouts} onClick={generate}>{t(external ? 'coach.sendReview' : 'coach.generate')}</button>
+                  <button className="btn" type="button" disabled={busy || !online || !model || !preview.workouts} onClick={generate}>{external ? t('coach.sendReview', [externalName]) : t('coach.generate')}</button>
                   {call.current && <button className="btn ghost" type="button" onClick={() => call.current?.abort()}>{t('tg.cancel')}</button>}
                 </div>
               </>

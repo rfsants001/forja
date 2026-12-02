@@ -62,3 +62,59 @@ test('compatible API keeps the URL prefix and sends the API key to its own host'
   assert.equal(JSON.parse(received[2].messages[1].content).workouts, 2);
   assert.equal((await compatibleProvider({ endpoint: 'http://example.com/v1', model: 'test' }).listModels()).available, false);
 });
+
+test('claude-code runs the official CLI with a dedicated profile, no tools and no API keys', async (t) => {
+  const { claudeCodeProvider } = await import('../src/providers/claude-code.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'forja-claude-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const home = join(root, 'profile');
+  await mkdir(home, { mode: 0o700 });
+  const binary = join(root, 'claude');
+  await writeFile(binary, '#!/bin/sh\n', { mode: 0o755 });
+  const calls = [];
+  const provider = claudeCodeProvider({ binary, home, platform: 'linux',
+    env: { PATH: '/usr/bin', HOME: root, ANTHROPIC_API_KEY: 'sk-secret', CLAUDE_CODE_OAUTH_TOKEN: 'oauth-secret' },
+    async run(call) {
+      calls.push(call);
+      if (call.argv[0] === 'auth') return JSON.stringify({ loggedIn: true, authMethod: 'claude.ai' });
+      return JSON.stringify({ type: 'result', is_error: false, result: '{"ok":1}', structured_output: { ok: 2 } });
+    } });
+  const models = await provider.listModels();
+  assert.equal(models.available, true);
+  assert.deepEqual(models.models, ['sonnet', 'haiku', 'opus']);
+  assert.deepEqual(await provider.generate('sonnet', 'system', { a: 1 }, { type: 'object' }), { ok: 2 });
+  const generation = calls.at(-1);
+  assert.equal(generation.env.CLAUDE_CONFIG_DIR, await realpath(home));
+  assert.equal(generation.env.ANTHROPIC_API_KEY, undefined);
+  assert.equal(generation.env.CLAUDE_CODE_OAUTH_TOKEN, undefined);
+  for (const flag of ['-p', '--json-schema', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']) {
+    assert(generation.argv.includes(flag), flag);
+  }
+  assert.equal(generation.argv[generation.argv.indexOf('--tools') + 1], '');
+  assert.equal(generation.argv[generation.argv.indexOf('--setting-sources') + 1], '');
+  assert.match(generation.input, /"a":1/);
+  await assert.rejects(provider.generate('gpt-4', 's', {}, {}), { code: 'MODEL_UNAVAILABLE' });
+});
+
+test('claude-code rejects API-key sign-in, the personal profile and usage limits', async (t) => {
+  const { claudeCodeProvider } = await import('../src/providers/claude-code.mjs');
+  const root = await mkdtemp(join(tmpdir(), 'forja-claude-test-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const home = join(root, 'profile');
+  await mkdir(home, { mode: 0o700 });
+  const binary = join(root, 'claude');
+  await writeFile(binary, '#!/bin/sh\n', { mode: 0o755 });
+  const console = claudeCodeProvider({ binary, home, platform: 'linux', env: {},
+    async run() { return JSON.stringify({ loggedIn: true, authMethod: 'console' }); } });
+  assert.equal((await console.listModels()).reason, 'CLAUDE_LOGIN_REQUIRED');
+  const open = join(root, 'open');
+  await mkdir(open, { mode: 0o755 });
+  const shared = claudeCodeProvider({ binary, home: open, platform: 'linux', env: {},
+    async run() { return JSON.stringify({ loggedIn: true, authMethod: 'claude.ai' }); } });
+  assert.equal((await shared.listModels()).reason, 'CLAUDE_LOGIN_REQUIRED');
+  const missing = claudeCodeProvider({ binary: join(root, 'nope'), home, platform: 'linux', env: {} });
+  assert.equal((await missing.listModels()).reason, 'CLAUDE_CLI_MISSING');
+  const limited = claudeCodeProvider({ binary, home, platform: 'linux', env: {},
+    async run() { return JSON.stringify({ is_error: true, api_error_status: 429, result: 'Usage limit reached' }); } });
+  await assert.rejects(limited.generate('sonnet', 's', {}, {}), { code: 'CLAUDE_USAGE_LIMIT' });
+});

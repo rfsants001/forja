@@ -112,3 +112,83 @@ test('the real home catalog filter respects inventory quantities and absent fixt
   assert(matchesPlanRole(homeMovements.get('home-rear-delt-fly'), 'pull'));
   assert(!matchesPlanRole(homeMovements.get('home-dumbbell-press'), 'pull'));
 });
+
+// Regressions from the 2026-12-01 home review: real inventory names, registered supports and loaded variants.
+const { createRequire } = await import('node:module');
+const dataset = createRequire(import.meta.url)('../../web/src/data/exercises.generated.json');
+const fullCatalog = [...catalog, ...dataset];
+const homeEligible = (items, level = 'intermediate', focus = 'full') => eligiblePlanExercises(fullCatalog, items, focus, true, 'home', level);
+const inv = (...entries) => entries.map(([name, quantity, unitWeightKg], index) => ({ id: 'r' + index, name, quantity, unitWeightKg }));
+
+test('common inventory names are recognized and a named pair counts as two dumbbells', () => {
+  for (const name of ['Par de halteres', '2 halteres de 8kg', 'Halteres 10 kg cada', 'Pair of dumbbells']) assert.equal(equipmentKey(name), 'halter', name);
+  for (const name of ['Elásticos de resistência', 'Mini band', 'Kit de elásticos']) assert.equal(equipmentKey(name), 'elastica', name);
+  assert.equal(equipmentKey('Kettlebell de 16 kg'), 'kettlebell');
+  assert(hasDumbbellPair(inv(['Par de halteres', 1])));
+  assert(hasDumbbellPair(inv(['2 halteres de 8kg', 1])));
+  assert(!hasDumbbellPair(inv(['Halteres', 1])));
+  assert(!hasDumbbellPair(inv(['Paralelas', 1])));
+});
+
+test('registered bench, band and kettlebell open vetted catalog rows without assuming other supports', () => {
+  const names = (items) => new Set(homeEligible(items).map(({ name }) => name.toLowerCase()));
+  const dumbbells = names(inv(['Halteres', 2]));
+  const bench = names(inv(['Halteres', 2], ['Banco regulável', 1]));
+  for (const name of ['dumbbell incline bench press', 'dumbbell bench press']) {
+    assert(bench.has(name), name);
+    assert(!dumbbells.has(name), name);
+  }
+  for (const name of dumbbells) {
+    assert(!/\b(seated|lying|incline|decline|preacher|bench|cable|machine)\b/.test(name) || /\b(floor|chao|standing)\b/.test(name), name);
+  }
+  const band = homeEligible(inv(['Elástico', 1]));
+  assert(band.filter(({ equipment }) => equipment.some(key => equipmentKey(key) === 'elastica')).length >= 20);
+  const kettlebell = homeEligible(inv(['Kettlebell', 1, 16]));
+  assert(kettlebell.some(({ name }) => /kettlebell goblet squat/i.test(name)));
+  assert(!kettlebell.some(({ name }) => /\b(snatch|clean|jerk|renegade|alternating|double)\b/i.test(name)));
+  const single = homeEligible(inv(['Halteres', 1]));
+  assert(!single.some(({ id, name }) => id.startsWith('ds-') && /^dumbbell (?!.*\b(one arm|single|goblet|concentration)\b)/i.test(name)
+    && /\b(bench press|bent over row|shrug)\b/i.test(name)));
+});
+
+test('past beginner, loaded variants replace unloaded regressions and full-body keeps two lower patterns', async () => {
+  const items = inv(['Par de halteres', 1, 10]);
+  const eligible = homeEligible(items);
+  for (const id of ['home-wall-pushup', 'home-air-squat', 'home-reverse-lunge']) assert(!eligible.some(exercise => exercise.id === id), id);
+  assert(homeEligible(items, 'beginner').some(({ id }) => id === 'home-air-squat'));
+  assert(homeEligible(inv(), 'intermediate').some(({ id }) => id === 'home-air-squat'));
+  const options = planCandidates(eligible, items.map(({ name }) => name), [], undefined, true);
+  const coach = createCoach({ id: 'fixture', async listModels() { return { available: true, models: ['m'] }; },
+    async generate(_model, _system, input) {
+      return { name: 'Casa', summary: 's', exercises: input.exercises.slice(0, 2).map(({ id }) => ({ exerciseId: id, sets: 3, reps: 10, restSec: 90 })) };
+    } });
+  const plan = await coach.plan({ model: 'm', goal: 'muscle', venue: 'home', trainingLevel: 'intermediate', focus: 'full', minutes: 60, exercises: options });
+  const byId = new Map(options.map(option => [option.id, option]));
+  const chosen = plan.exercises.map(({ exerciseId }) => byId.get(exerciseId));
+  assert(chosen.filter(({ muscle }) => ['quads', 'glutes', 'hamstrings'].includes(muscle)).length >= 2);
+  assert(chosen.every(({ resistance }) => resistance !== 'peso corporal'), chosen.map(({ name }) => name).join(', '));
+});
+
+test('imperfect model output is repaired instead of failing the generation', async () => {
+  const items = inv(['Halteres', 2]);
+  const options = planCandidates(homeEligible(items), items.map(({ name }) => name), [], undefined, true);
+  const outputs = [
+    (list) => list.slice(0, 4).map(({ id }) => ({ exerciseId: id, sets: 7, reps: 30, restSec: 10 })),
+    (list) => [{ exerciseId: 'not-in-the-list', sets: 3, reps: 10, restSec: 90 }, ...list.slice(0, 2).map(({ id }) => ({ exerciseId: id, sets: '3', reps: '12', restSec: 90 }))],
+    (list) => [list[0], list[0], list[1]].map(({ id }) => ({ exerciseId: id, sets: 3, reps: 10, restSec: 90 })),
+    (list) => list.slice(0, 12).map(({ id }) => ({ exerciseId: id, sets: 3, reps: 10, restSec: 90 })),
+  ];
+  for (const output of outputs) {
+    const coach = createCoach({ id: 'fixture', async listModels() { return { available: true, models: ['m'] }; },
+      async generate(_model, _system, input) { return { summary: 's', exercises: output(input.exercises) }; } });
+    const plan = await coach.plan({ model: 'm', goal: 'muscle', venue: 'home', trainingLevel: 'intermediate', focus: 'full', minutes: 60, exercises: options });
+    assert.equal(plan.exercises.length, 6);
+    assert.equal(plan.name, 'Treino');
+    assert(plan.exercises.every(({ exerciseId, sets, reps, restSec }) => options.some(({ id }) => id === exerciseId)
+      && sets >= 2 && sets <= 4 && reps >= 6 && reps <= 20 && restSec >= 60 && restSec <= 240));
+  }
+  const empty = createCoach({ id: 'fixture', async listModels() { return { available: true, models: ['m'] }; },
+    async generate() { return { name: 'x', summary: 's', exercises: [{ exerciseId: 'nope', sets: 3, reps: 10, restSec: 90 }] }; } });
+  await assert.rejects(empty.plan({ model: 'm', goal: 'muscle', venue: 'home', trainingLevel: 'intermediate', focus: 'full', minutes: 60, exercises: options }),
+    { code: 'INVALID_PROVIDER_RESPONSE' });
+});
