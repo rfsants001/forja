@@ -317,12 +317,25 @@ export function createCoach(provider) {
       if (candidate.family) usedFamilies.add(candidate.family);
       return true;
     });
+    // Exercises added by the server follow the model's own prescription for the same kind of
+    // movement (compound or accessory) instead of falling to the bottom of the rep range.
+    const modelChoices = exercises.map(entry => ({ ...entry, compound: compound.has(groupOf(entry).family) }));
+    const median = (values) => {
+      const sorted = [...values].sort((a, b) => a - b);
+      return sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : undefined;
+    };
+    function modelDefault(candidate, key) {
+      const kind = modelChoices.filter(entry => entry.compound === compound.has(candidate.family));
+      return median((kind.length ? kind : modelChoices).map(entry => entry[key]));
+    }
     function baseline(candidate) {
       const prior = exercises.find(entry => groupOf(entry).family && groupOf(entry).family === candidate.family);
       const source = input.reference?.exercises.find(entry => movementFamilyFor(entry) === candidate.family);
-      const reps = prior?.reps ?? (Number(source?.reps?.split(/[–-]/)[0]) || minReps);
+      const reps = prior?.reps ?? (Number(source?.reps?.split(/[–-]/)[0]) || modelDefault(candidate, 'reps')
+        || Math.round((minReps + maxReps) / 2));
       return { exerciseId: candidate.id,
-        sets: Math.max(exerciseCount ? 2 : 1, Math.min(prior?.sets ?? source?.sets ?? 2, input.goal === 'strength' ? 3 : 4)),
+        sets: Math.max(exerciseCount ? 2 : 1, Math.min(prior?.sets ?? source?.sets ?? modelDefault(candidate, 'sets') ?? 3,
+          input.goal === 'strength' ? 3 : 4)),
         reps: Math.min(maxReps, Math.max(minReps, reps)),
         restSec: Math.max(prior?.restSec ?? 90, compound.has(candidate.family) ? 120 : 60) };
     }

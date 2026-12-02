@@ -192,3 +192,23 @@ test('imperfect model output is repaired instead of failing the generation', asy
   await assert.rejects(empty.plan({ model: 'm', goal: 'muscle', venue: 'home', trainingLevel: 'intermediate', focus: 'full', minutes: 60, exercises: options }),
     { code: 'INVALID_PROVIDER_RESPONSE' });
 });
+
+test('a held-plate squat gives way to dumbbell squats and completed exercises follow the model prescription', async () => {
+  const handles = inv(['Barra de halter (rosca para anilhas)', 2], ['Anilhas', 4, 5], ['Anilhas', 2, 10]);
+  assert(!homeEligible(handles, 'advanced').some(({ id }) => id === 'home-plate-squat'));
+  assert(homeEligible(inv(['Anilhas', 2, 10]), 'advanced').some(({ id }) => id === 'home-plate-squat'));
+  const eligible = homeEligible(handles, 'advanced', 'full').filter(exercise => matchesPlanRole(exercise, 'legs'));
+  const options = planCandidates(eligible, handles.map(({ name }) => name), [], undefined, true);
+  const coach = createCoach({ id: 'fixture', async listModels() { return { available: true, models: ['m'] }; },
+    async generate(_model, _system, input) {
+      const pick = input.exercises.filter(({ muscle }) => muscle !== 'calves').slice(0, 3);
+      return { name: 'Pernas', summary: 's', exercises: pick.map(({ id }) => ({ exerciseId: id, sets: 4, reps: 10, restSec: 120 })) };
+    } });
+  const plan = await coach.plan({ model: 'm', goal: 'muscle', venue: 'home', trainingLevel: 'advanced', focus: 'lower', minutes: 90,
+    exercises: options, week: { role: 'legs', variant: 0, previous: [] } });
+  const byId = new Map(options.map(option => [option.id, option]));
+  const calf = plan.exercises.find(({ exerciseId }) => byId.get(exerciseId).muscle === 'calves');
+  assert(calf, 'legs keep a calf slot');
+  assert(calf.reps >= 10 && calf.sets >= 3, JSON.stringify(calf));
+  assert(plan.exercises.every(({ reps }) => reps > 6), JSON.stringify(plan.exercises));
+});

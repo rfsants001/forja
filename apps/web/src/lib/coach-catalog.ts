@@ -32,14 +32,20 @@ export function eligiblePlanExercises(catalog: readonly Exercise[], equipment: r
   // Past beginner, unloaded regressions only fill a pattern when no loaded variant of it is available.
   const loadedFamilies = new Set(eligible.filter((exercise) => resistance(exercise) !== 'peso corporal')
     .map(movementFamily).filter(Boolean));
+  // A held plate caps the load at one plate; a dumbbell or bar version of the same pattern supersedes it.
+  const heavyFamilies = new Set(eligible.filter((exercise) => !lightResistance.has(resistance(exercise)))
+    .map(movementFamily).filter(Boolean));
   return eligible.filter((exercise) => {
     if (easierVariant(exercise)) return false;
     const family = movementFamily(exercise);
-    return !(unloadedRegressions.has(exercise.id) && family && loadedFamilies.has(family));
+    if (unloadedRegressions.has(exercise.id) && family && loadedFamilies.has(family)) return false;
+    return !(heldPlateVariants.has(exercise.id) && family && heavyFamilies.has(family));
   });
 }
 
 const unloadedRegressions = new Set(['home-air-squat', 'home-reverse-lunge', 'home-glute-bridge']);
+const heldPlateVariants = new Set(['home-plate-squat']);
+const lightResistance = new Set(['peso corporal', 'anilha', 'elastica']);
 /** Wall and kneeling push-ups are regressions of the floor push-up that is always available. */
 function easierVariant(exercise: Exercise) {
   const name = normalizeExName(exercise.name);
