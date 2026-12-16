@@ -22,6 +22,7 @@ export interface CoachPlanResult {
   name: string;
   summary: string;
   estimatedMinutes?: number;
+  effortNote?: string;
   referenceComparison?: {
     exercisesBefore: number;
     exercisesAfter: number;
@@ -34,7 +35,8 @@ export interface CoachPlanResult {
   week?: {
     role: string;
     variant: number;
-    variation: 'initial' | 'exercises' | 'prescription';
+    phase?: number;
+    variation: 'initial' | 'exercises' | 'prescription' | 'repeat';
     changedExercises: number;
   };
 }
@@ -79,7 +81,7 @@ export async function saveCoachPlan(plan: CoachPlanResult, categoryId: string, u
         const exercise=catalog[index]??homeMovements.get(exerciseId)!;
         const loaded=usesExternalLoad(exercise);
         const adaptive=progress&&loaded;
-        return {exerciseId,sets,restSec,
+        return {exerciseId,sets,restSec,...(plan.effortNote?{note:plan.effortNote}:{}),
           targetReps:adaptive?Math.min(reps,maxReps-1)+'–'+Math.min(maxReps,reps+2):String(reps),
           progression:adaptive?'double' as const:'off' as const,
           ...(adaptive&&useInventory?{homeLoad:true}:{})};

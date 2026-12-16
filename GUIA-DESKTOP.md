@@ -35,7 +35,7 @@ O servidor pode definir FORJA_CODEX_MODEL e acrescentar opções com FORJA_CODEX
 ## Treino doméstico
 
 1. Cadastre os equipamentos com quantidade e peso por unidade. Para halteres montáveis, informe o peso de cada barra vazia e cadastre as anilhas separadamente.
-2. Na tela Hoje, selecione Criar com IA. Escolha o planejamento semanal, o local Em casa e a divisão de corpo inteiro. Marque segunda a sábado.
+2. Em **Hoje → Criar com IA**, escolha **Usar modelo** para preparar A/B/C de segunda a sábado. Confira os três grupos de braços, a duração de musculação e se o cardio está dentro ou fora do tempo total. O botão configura uma proposta. Para aplicar, gere, revise e salve.
 3. Confira o nível, o tempo e a recuperação. O atalho de 20 minutos seleciona a configuração de quatro movimentos. A semana leve reduz para uma série por movimento e pausa a progressão no plano salvo. Para voltar à programação habitual, revise o plano ou gere uma nova semana.
 4. Verifique a prévia de cada sessão, as séries por músculo principal e a disponibilidade de carga. É possível substituir movimentos quando existem alternativas compatíveis.
 5. Escolha um ciclo se quiser acompanhar de 4 a 12 semanas. O contador começa ao salvar. A agenda se repete até ser alterada. O final do ciclo sugere revisão e não substitui o plano sozinho.

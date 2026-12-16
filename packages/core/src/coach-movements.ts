@@ -89,7 +89,7 @@ export function movementIdentity(exercise: MovementDescription) {
     hinge: /\b(romanian|romeno)\b/.test(name) ? 'romanian' : /\bstiff\b/.test(name) ? 'stiff' : 'standard',
     'chest-press': /\b(wall|parede)\b/.test(name) ? 'wall'
       : /\b(scapular|escapular)\b/.test(name) ? 'scapular' : /\b(kneeling|joelhos)\b/.test(name) ? 'kneeling' : 'standard',
-    squat: /\b(sumo)\b/.test(name) ? 'sumo' : /\b(goblet|calice)\b/.test(name) ? 'goblet' : 'standard',
+    squat: /\b(sumo)\b/.test(name) ? 'sumo' : /\b(goblet|calice|taca)\b/.test(name) ? 'goblet' : 'standard',
     lunge: /\b(bulgarian|bulgar[oa])\b/.test(name) ? 'bulgarian'
       : /\b(lateral|side)\b/.test(name) ? 'lateral'
       : /\b(walking|andando|caminhando)\b/.test(name) ? 'walking'

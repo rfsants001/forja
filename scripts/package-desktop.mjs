@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 const stage=await mkdtemp(join(tmpdir(),'forja-build-'));
 const dir=join(stage,'app');
 await mkdir(dir);
-await writeFile(join(dir,'package.json'),JSON.stringify({name:'forja',productName:'Forja',version:'0.2.5',main:'main.mjs',type:'module',license:'MIT'}));
+await writeFile(join(dir,'package.json'),JSON.stringify({name:'forja',productName:'Forja',version:'0.2.6',main:'main.mjs',type:'module',license:'MIT'}));
 await cp('apps/desktop/forja.ico',join(dir,'forja.ico'));
 await cp('apps/desktop/main.mjs',join(dir,'main.mjs'));
 await cp('LICENSE',join(dir,'LICENSE'));

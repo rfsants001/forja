@@ -214,25 +214,65 @@ test('a held-plate squat gives way to dumbbell squats and completed exercises fo
   assert(plan.exercises.every(({ reps }) => reps > 6), JSON.stringify(plan.exercises));
 });
 
-test('six home full-body sessions rotate with a constant provider and adjust volume', async()=>{
-  const eligible=eligiblePlanExercises(catalog,inventory,'full',true,'home','advanced').filter(e=>matchesPlanRole(e,'full'));
+const allArms=['biceps','triceps','forearms'];
+async function fullBlock({minutes=60,recovery='normal',days=6,requested=allArms,venue='home',level='advanced'}={}){
+  const eligible=eligiblePlanExercises(fullCatalog,inventory,'full',venue==='home',venue,level).filter(e=>matchesPlanRole(e,'full'));
+  const byId=new Map(eligible.map(e=>[e.id,e]));
   const previous=[];
   const coach=createCoach({id:'fixture',async listModels(){return {models:['fixture'],available:true}},
-    async generate(_model,_system,input){return {name:'Home',summary:'Full body',exercises:input.exercises.slice(0,3).map(({id})=>({exerciseId:id,sets:3,reps:8,restSec:90}))}}});
-  for(let variant=0;variant<6;variant++){
-    const exercises=planCandidates(eligible,names,[],new Set(previous.flatMap(p=>p.exercises.map(e=>e.exerciseId))),true);
-    const result=await coach.plan({model:'fixture',goal:'muscle',venue:'home',trainingLevel:'advanced',minutes:75,focus:'full',inventory,exercises,week:{role:'full',variant,days:6,previous}});
-    assert.equal(result.exercises.length,8);
-    assert(result.estimatedMinutes<=75);
-    const chosen=result.exercises.map(e=>eligible.find(x=>x.id===e.exerciseId));
-    assert(chosen.every(e=>e&&supportsEquipment(exerciseRequirements(e),available)));
-    assert(chosen.some(e=>['quads','glutes','hamstrings'].includes(e.primaryMuscle)));
-    assert(chosen.some(e=>['back','chest','shoulders','lats'].includes(e.primaryMuscle)));
-    assert(result.exercises.every(e=>e.sets<=2 && e.sets>=1));
-    if(variant%3===2)assert(result.exercises.every(e=>e.sets===1));
-    previous.push(result);
+    async generate(_model,_system,input){
+      const pick=input.exercises.filter(e=>['front-raise','shrug','biceps-curl'].includes(e.family));
+      return {name:'Home',summary:'Full body',exercises:(pick.length?pick:input.exercises).slice(0,3).map(({id})=>({exerciseId:id,sets:1,reps:8,restSec:90}))};
+    }});
+  for(let variant=0;variant<days;variant++){
+    const retained=new Set(previous.flatMap(p=>p.exercises.map(e=>e.exerciseId)));
+    for(const g of requested)retained.add(eligible.find(e=>e.primaryMuscle===g).id);
+    const exercises=planCandidates(eligible,names,[],retained,venue==='home');
+    const day=await coach.plan({model:'fixture',goal:'muscle',venue,trainingLevel:level,minutes,focus:'full',inventory,exercises,
+      emphasis:{frequency:'daily',requested,volume:[]},week:{role:'full',variant,days,previous,recovery}});
+    assert(day.estimatedMinutes<=minutes);
+    const chosen=day.exercises.map(e=>byId.get(e.exerciseId));
+    if(venue==='home')assert(chosen.every(e=>e&&supportsEquipment(exerciseRequirements(e),available)));
+    assert.equal(new Set(day.exercises.map(e=>e.exerciseId)).size,day.exercises.length);
+    assert(day.exercises.every(e=>recovery==='light'?e.sets===1:e.sets>=2));
+    for(const g of requested)assert.equal(day.exercises.filter(e=>byId.get(e.exerciseId).primaryMuscle===g)
+      .reduce((n,e)=>n+e.sets,0),recovery==='light'?1:2);
+    assert(!chosen.some(e=>/elevação frontal|front raise|shrug|encolhimento/i.test(e.name)));
+    previous.push(day);
   }
-  assert(new Set(previous.map(p=>p.exercises.map(e=>e.exerciseId).sort().join(','))).size>=4);
+  return {previous,byId};
+}
+
+test('six hypertrophy sessions repeat ABC, preserve direct arm work and cover the major groups',async()=>{
+  const {previous,byId}=await fullBlock();
+  for(const i of [0,1,2]){
+    assert.deepEqual(previous[i].exercises,previous[i+3].exercises);
+    assert.equal(previous[i+3].week.variation,'repeat');
+  }
+  const totals={};
+  for(const entry of previous.flatMap(p=>p.exercises)){
+    const m=byId.get(entry.exerciseId).primaryMuscle;
+    const key=m==='lats'?'back':m;
+    totals[key]=(totals[key]??0)+entry.sets;
+  }
+  for(const m of allArms)assert.equal(totals[m],12);
+  for(const m of ['chest','back','quads','glutes','hamstrings','shoulders','calves'])assert(totals[m]>=10,m);
+});
+test('short sessions remove optional movements before sets or reject the time budget',async()=>{
+  const {previous}=await fullBlock({minutes:30});
+  assert(previous.every(day=>day.exercises.length<8));
+  await assert.rejects(fullBlock({minutes:15}),{code:'SESSION_DURATION_TOO_SHORT'});
+});
+test('only explicit recovery reduces all sets, with or without a gym',async()=>{
+  await fullBlock({recovery:'light'});
+  await fullBlock({venue:'gym',days:4});
+  await fullBlock({days:5,level:'intermediate',requested:[]});
+});
+test('the load for A follows A, not a more recent C using the same movement',()=>{
+  const history=['A','C'].map((routineId,i)=>({routineId,createdAt:i,dateISO:'2026-12-0'+(i+1),
+    entries:[{exerciseId:'press',sets:[{done:true,weightKg:i?9:12}]}]}));
+  assert.equal(lastLoad(history,'press','A').weightKg,12);
+  assert.equal(lastLoad(history,'press','B').weightKg,9);
 });
 
 test('home loads allocate four matching plates per pair and include each handle',()=>{

@@ -154,3 +154,17 @@ html[data-motion=off] *,html[data-motion=off] *::before,html[data-motion=off] *:
 #montar-treino .muscle-picks label{padding:5px 12px;border:1px solid var(--border);border-radius:var(--r-sm)}
 #montar-treino .muscle-picks label:has(:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
 @media(prefers-reduced-motion:no-preference){html:not([data-motion=off]) .muscle-picks label{transition:background-color .18s,border-color .18s}}
+
+.full-body-preset{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:14px;border-inline-start:3px solid var(--accent);background:var(--surface-2)}
+.full-body-preset>div{flex:1 1 310px}
+.full-body-preset .hint,.weekly-volume p{margin:6px 0}
+.planner-extras .daily-arms,.coach-cardio-fields .budget-line{grid-column:1/-1}
+.budget-line{font-weight:650;color:var(--accent);margin:0}
+.weekly-volume{min-width:0}
+.weekly-volume table{border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px;width:100%}
+.weekly-volume :is(td,th){border-bottom:1px solid var(--border);padding:7px 10px;text-align:right}
+.weekly-volume th:first-child{text-align:left}
+.weekly-volume .fixed-group{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.weekly-volume .fixed-group :is(th,td:first-of-type){color:var(--accent);font-weight:700}
+@media(max-width:540px){.weekly-volume table{font-size:12px}.weekly-volume :is(td,th){padding:7px 3px}.weekly-volume td{white-space:nowrap}}
+@media(prefers-reduced-motion:no-preference){html:not([data-motion=off]) :is(.weekly-volume,.full-body-preset,.budget-line){animation:forge-enter .22s ease-out}}

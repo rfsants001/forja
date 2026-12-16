@@ -164,7 +164,7 @@ export function weekInput(value, focus, exercises) {
   const expectedFocus = value.role === 'full' ? 'full' : ['lower', 'legs'].includes(value.role) ? 'lower' : 'upper';
   assert(focus === expectedFocus && exercises.every(exercise => allowsCoachRole(exercise, value.role)));
   const previous = value.previous.map((session) => {
-    assert(session && Array.isArray(session.exercises) && integer(session.exercises.length, 3, 8));
+    assert(session && Array.isArray(session.exercises) && integer(session.exercises.length, 3, value.role==='full'&&value.days>=4 ? 10 : 8));
     const seen = new Set();
     return { exercises: session.exercises.map((entry) => {
       assert(entry && text(entry.exerciseId) && !seen.has(entry.exerciseId) && integer(entry.sets, 1, 5)

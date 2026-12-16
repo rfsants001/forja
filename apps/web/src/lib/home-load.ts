@@ -41,7 +41,16 @@ export function availableLoads(exercise: Exercise, inventory: readonly Equipment
   return [...result].sort(([a],[b])=>a-b);
 }
 
-export function lastLoad(logs:readonly WorkoutLog[],id:string) {
+export function lastLoad(logs:readonly WorkoutLog[],id:string,routineId?:string) {
+  // Prefer the same A/B/C block; fall back to the exercise history for a new routine.
+  if(routineId){
+    const scoped=latestMeasured(logs.filter(w=>w.routineId===routineId),id);
+    if(scoped)return scoped;
+  }
+  return latestMeasured(logs,id);
+}
+
+function latestMeasured(logs:readonly WorkoutLog[], id:string){
   for(const row of [...logs].sort((a,b)=>b.dateISO.localeCompare(a.dateISO)||b.createdAt-a.createdAt)){
     const entry=row.entries.find(e=>e.exerciseId===id);
     const sets=entry?.sets.filter(s=>s.done&&s.weightKg!==undefined)??[];

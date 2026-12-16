@@ -25,11 +25,11 @@ const source = [
   { name: 'Russian twist com anilha', sets: 3, reps: '20' },
 ];
 const badNames = {
-  pull: ['Remada curvada com barra W', 'Pull-up com pegada larga', 'Pullover no chão com halter', 'Crucifixo inverso com halteres',
+  pull: ['Remada curvada com barra W', 'Barra fixa com pegada aberta', 'Pullover no chão com halter', 'Crucifixo inverso com halteres',
     'Encolhimento com halteres', 'Rosca martelo com halter', 'Extensão de punho com halter', 'Flexão de punho com halter'],
   push: ['Supino com halteres no chão', 'Desenvolvimento com halteres em pé', 'Crucifixo com halteres no chão',
     'Elevação lateral com halter em pé', 'Tríceps testa no chão com barra W', 'Elevação frontal com anilha', 'dumbbell lateral raise'],
-  legs: ['Agachamento goblet com halter', 'Afundo reverso com halter', 'Terra romeno com barra W', 'Ponte de glúteo no chão com anilha',
+  legs: ['Agachamento taça com halter', 'Afundo reverso com halter', 'Terra romeno com barra W', 'Ponte de glúteo no chão com anilha',
     'Panturrilha unilateral com halter', 'Panturrilha em pé com halter', 'dumbbell standing calf raise', 'bodyweight standing calf raise'],
 };
 
@@ -67,7 +67,7 @@ for (const provider of ['ollama', 'codex-cli', 'compatible']) {
         assert.equal(families.filter(f => f === 'triceps-extension').length, 2);
       }
       if (role === 'pull') assert.equal(families.filter(f => f === 'biceps-curl').length, 2);
-      if (role === 'pull' && previous.length) assert.match(selected[0].name, /Chin-up/);
+      if (role === 'pull' && previous.length) assert.equal(selected[0].id,'home-chinup');
       if (role === 'legs' && previous.length) {
         assert.equal(families.filter(f => f?.startsWith('core-')).length, 2);
         assert.equal(selected.filter(item => item.muscle === 'calves').length, 1);
@@ -83,7 +83,7 @@ for (const provider of ['ollama', 'codex-cli', 'compatible']) {
 
 test('valid same-family variants retain the model’s prescription instead of being reset to minimal defaults', async () => {
   const pool = candidates('pull');
-  const names = ['Remada curvada com barra W', 'Pull-up com pegada larga', 'Remada unilateral com halter em pé',
+  const names = ['Remada curvada com barra W', 'Barra fixa com pegada aberta', 'Remada unilateral com halter em pé',
     'Crucifixo inverso com halteres', 'Encolhimento com halteres', 'Rosca direta com barra W', 'Rosca martelo com halter', 'Pullover no chão com halter'];
   const choices = names.map(name => pool.find(item => item.name === name));
   assert(choices.every(Boolean));

@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {chromium} from 'playwright';
 import {createForjaServer} from '../apps/server/src/index.mjs';
 const directory=await mkdtemp(join(tmpdir(),'forja-week-'));
 const origin='http://127.0.0.1:18991';
+const preset=process.env.FORJA_PRESET==='1';
+const artifacts=process.env.FORJA_QA_ARTIFACTS;
 let calls=0;
 const server=createForjaServer({directory,origin,desktopToken:'test-only',coachProvider:{id:'ollama',
   async listModels(){return {models:['fixture'],available:true}},
@@ -19,6 +21,12 @@ const server=createForjaServer({directory,origin,desktopToken:'test-only',coachP
       if(mode==='alternate')assert.deepEqual(input.emphasis.requested,[muscles[calls%5]]);
       if(mode==='smart')assert(input.emphasis.requested.length<=1);
       if(calls)assert(input.emphasis.volume.some(m=>m.direct+m.indirect>0));
+    }
+    if(preset){
+      assert.equal(input.minutes,60);
+      assert.equal(input.goal,'muscle');
+      assert.equal(input.emphasis.frequency,'daily');
+      assert.deepEqual(input.emphasis.requested,['biceps','triceps','forearms']);
     }
     calls++;
     assert.equal(input.week.days,6);
@@ -143,15 +151,58 @@ try{
     await page.locator('.coach-cardio-fields input').fill('10');
     custom=(await page.locator('#custom-extra').selectOption({index:1}))[0];
   }
+  if(preset){
+    await page.getByRole('button',{name:'Usar modelo',exact:true}).click();
+    assert.equal(await page.locator('#cardio-budget').inputValue(),'after');
+    assert.match(await page.locator('.budget-line').innerText(),/90 min/);
+  }
   await page.locator('#montar-treino form .self-host-actions button').last().click();
+  if(preset){
+    await page.locator('.coach-proposal [data-muscle=forearms]').waitFor();
+    await page.locator('.coach-proposal .self-host-actions button:enabled').last().waitFor({timeout:15000});
+    for(const group of ['biceps','triceps','forearms']){
+      const row=page.locator('.coach-proposal [data-muscle='+group+']');
+      assert.equal(await row.locator('td').first().textContent(),'12');
+      assert.equal(await row.locator('td').last().textContent(),'6/6');
+    }
+    assert(!/dumbbell|chin-up|v\. 2/i.test(await page.locator('.coach-proposal').innerText()));
+    if(artifacts){
+      await page.setViewportSize({width:1440,height:1024});
+      await page.waitForTimeout(400);
+      await page.locator('.weekly-volume').screenshot({path:join(artifacts,'weekly-volume.png')});
+      await page.setViewportSize({width:390,height:844});
+    }
+  }
   await page.locator('.coach-proposal .self-host-actions button').last().click();
-  await waitRows(page,'routines',6);
+  const stable=preset||!extras||(process.env.FORJA_FREQUENCY||'daily')==='daily';
+  await until(async()=>(await rows(page,'weekPlan')).filter(d=>d.routineId).length===6,'missing scheduled days');
   const routines=await rows(page,'routines');
-  assert.equal(calls,6);
+  assert.equal(calls,stable?3:6);
   assert.equal((await rows(page,'settings')).find(r=>r.id==='app').cycleWeeks,6);
   const days=(await rows(page,'weekPlan')).filter(d=>d.routineId);
   assert.deepEqual(days.map(d=>d.weekday).sort(),[1,2,3,4,5,6]);
-  if(extras)assert(routines.every(r=>r.exercises.some(e=>e.exerciseId===custom)&&r.exercises.some(e=>e.targetSec===600)));
+  if(stable){
+    assert.equal(routines.length,3);
+    for(const d of [1,2,3])assert.equal(days.find(r=>r.weekday===d).routineId,days.find(r=>r.weekday===d+3).routineId);
+  }
+  if(preset){
+    const catalog=await rows(page,'exercises');
+    const moves=catalog.filter(e=>routines.some(r=>r.exercises.some(s=>s.exerciseId===e.id)));
+    for(const r of routines){
+      assert.equal(r.categoryId,'gym');
+      const sets=r.exercises.filter(s=>!s.targetSec);
+      assert(sets.every(s=>s.sets>=2&&s.note.includes('RIR')));
+      assert.equal(r.exercises.at(-1).targetSec,1800);
+      assert.equal(r.exercises.at(-1).exerciseId,'coach-walk');
+      for(const g of ['biceps','triceps','forearms'])
+        assert.equal(sets.filter(s=>moves.find(e=>e.id===s.exerciseId).primaryMuscle===g).reduce((n,e)=>n+e.sets,0),2);
+    }
+    if(artifacts)await writeFile(join(artifacts,'home-abc.json'),JSON.stringify({
+      _meta:{app:'forja',kind:'plan',version:2,exportedAt:new Date().toISOString()},routines,
+      categories:(await rows(page,'categories')).filter(c=>routines.some(r=>r.categoryId===c.id)),
+      weekPlan:days,exercises:moves},null,2));
+  }
+  else if(extras)assert(routines.every(r=>r.exercises.some(e=>e.exerciseId===custom)&&r.exercises.some(e=>e.targetSec===600)));
   else assert(routines.every(r=>r.exercises.length===8&&r.exercises.some(e=>e.progression==='double'&&e.homeLoad)));
   if(extras&&(!process.env.FORJA_FREQUENCY||process.env.FORJA_FREQUENCY==='daily')){
     const catalog=new Map((await rows(page,'exercises')).map(e=>[e.id,e.primaryMuscle]));
@@ -224,7 +275,7 @@ try{
   await page.evaluate(()=>localStorage.removeItem('forja-session'));
   await page.reload();
   await page.locator('.forge-stamp').waitFor();
-  assert.equal((await rows(page,'routines')).length,6);
+  assert.equal((await rows(page,'routines')).length,routines.length);
   await page.locator('.profile-switch a').click();
   await page.getByRole('button',{name:'Arquivar Academia Centro'}).click();
   await page.getByRole('button',{name:'Restaurar',exact:true}).first().click();

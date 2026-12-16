@@ -1,3 +1,4 @@
+import { coachName } from '../lib/coach-names';
 // Página de treino guiado — sessão ativa.
 // Rota: /treino  (wiring feito em App.tsx pelo caller)
 // Fluxo: determina rotina → monta sessão → usuário marca séries → rest timer → grava.
@@ -67,12 +68,12 @@ function buildActiveExercise(config: RoutineExercise, exercise: Exercise, workou
   let prescription = nextPrescription({ workouts, config, routineId });
   if(config.homeLoad && config.progression==='double'){
     const options=availableLoads(exercise,equipmentItems(settings));
-    const latest=lastLoad(workouts,exercise.id);
+    const latest=lastLoad(workouts,exercise.id,routineId);
     const measured=latest?.weightKg;
     const en=settings.lang==='en';
     let weight=prescription.weightKg??measured;
     const pushing=prescription.reason?.key==='doubleWeight';
-    const fatigued=latest?.highEffort;
+    const fatigued=latest?.highEffort||lastLoad(workouts,exercise.id)?.highEffort;
     if(measured!==undefined&&weight!==undefined&&weight>measured&&!pushing)weight=measured;
     if(pushing && measured!==undefined){
       const next=options.find(([kg])=>kg>measured)?.[0];
@@ -98,7 +99,7 @@ function buildActiveExercise(config: RoutineExercise, exercise: Exercise, workou
   const count = mainSets?.length ?? config.sets;
   return {
     exerciseId: exercise.id,
-    name: exercise.name,
+    name: coachName(exercise,settings.lang==='en'),
     mode: exercise.mode,
     restSec: config.restSec,
     targetSecMax: config.targetSecMax,
@@ -980,7 +981,7 @@ export function TreinoGuiado() {
   const weights = exData&&homeMode?availableLoads(exData,equipmentItems(settings)):[];
   const chosenWeight=currentEx.sets.find(s=>!s.done)?.weightKg??currentEx.sets[0]?.weightKg;
   const setup=weights.find(([kg])=>kg===chosenWeight);
-  const previous=lastLoad(workouts??[],currentEx.exerciseId);
+  const previous=lastLoad(workouts??[],currentEx.exerciseId,active.routineId);
   const exName = currentEx.name ?? exData?.name ?? currentEx.exerciseId;
   const mode = currentEx.mode ?? exData?.mode;
   const isCardio = mode === 'cardio';
