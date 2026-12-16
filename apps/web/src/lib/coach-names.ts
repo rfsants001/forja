@@ -142,6 +142,8 @@ const pt:Record<string,string>={
 };
 
 export function coachName(move:{id:string;name:string;custom?:boolean},english:boolean){
+  if(english&&move.id==='home-plank')return 'Front plank';
+  if(english&&move.id==='home-side-plank')return 'Side plank';
   if(move.custom||english)return move.name;
   return pt[move.id]??move.name.replace(/\s+v\.\s*\d+$/i,'');
 }

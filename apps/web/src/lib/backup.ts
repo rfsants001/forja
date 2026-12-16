@@ -70,7 +70,7 @@ const demo = (value: unknown) => {
   }
 };
 const target = fields({
-  sets: integer, reps: optString, sec: optNumber, weightKg: optNumber, policy,
+  sets: integer, reps: optString, sec: optNumber, weightKg: optNumber, policy, recovery: optional(oneOf(true)),
   distanceM: optNumber, speedKmh: optNumber, unknown: optional(oneOf(true)),
   cycleWeek: optional(oneOf(1, 2, 3, 4)), baseTrainingMaxKg: optNumber, trainingMaxKg: optNumber,
   mainSets: optional(list(fields({ percentOfTM: nonnegative, weightKg: nonnegative, reps: positiveInteger, amrap: boolean }))),
@@ -80,7 +80,7 @@ const set = fields({
   effort: optional(fields({ rir: optNumber, rpe: optNumber })),
 });
 const settings = fields({
-  cycleStart: optional(date), cycleWeeks: optional(oneOf(4,6,8,10,12)),
+  cycleStart: optional(date), cycleWeeks: optional(oneOf(4,5,6,7,8,10,12)), cycleRoutineIds: optional(list(id)),
   unit: optional(oneOf('kg', 'lb')), theme: optional(oneOf('dark', 'light', 'system')), defaultRestSec: optNumber,
   gymEquipment: optional(list(id)), trackEffort: optional(boolean), weekStartsOn: optional(oneOf(0, 1)), bodyWeightGoalKg: optNumber,
   equipmentInventory: optional(list(fields({ id, name: id,
@@ -94,7 +94,7 @@ const validRow: Record<TableName, (value: unknown) => boolean> = {
   categories: fields({ id, name: id, slug: id, color: string, order: number, createdAt: number, updatedAt: number }),
   exercises: fields({ id, name: id, mode: oneOf('reps', 'time', 'cardio'), primaryMuscle: muscle,
     secondaryMuscles: list(muscle), equipment: list(string), demo, instructions: optString, note: optString }),
-  routines: fields({ id, name: id, categoryId: id, note: optString, createdAt: number, updatedAt: number,
+  routines: fields({ id, trainingPhase: optional(oneOf(0,1,2)), name: id, categoryId: id, note: optString, createdAt: number, updatedAt: number,
     exercises: list(fields({ exerciseId: id, sets: integer, targetReps: optString, targetSec: optNumber, targetSecMax: optNumber, targetWeightKg: optNumber,
       restSec: optNumber, homeLoad: optional((v)=>typeof v==="boolean"), progression: policy, incrementKg: optNumber, targetDistanceM: optNumber,
       targetSpeedKmh: optNumber, supersetGroup: optional(integer), trainingMaxKg: optNumber, trainingMaxIncrementKg: optNumber })) }),

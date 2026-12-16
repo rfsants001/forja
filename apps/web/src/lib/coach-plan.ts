@@ -15,7 +15,8 @@ export const trainingLevelCounts: Record<TrainingLevel, number> = { beginner: 4,
 export interface PlanExercise {
   exerciseId: string;
   sets: number;
-  reps: number;
+  reps?: number;
+  seconds?: number;
   restSec: number;
 }
 export interface CoachPlanResult {
@@ -35,7 +36,9 @@ export interface CoachPlanResult {
   week?: {
     role: string;
     variant: number;
-    phase?: number;
+    phase?: 0 | 1 | 2;
+    accepted?: number;
+    fromModel?: string[];
     variation: 'initial' | 'exercises' | 'prescription' | 'repeat';
     changedExercises: number;
   };
@@ -59,9 +62,10 @@ export async function saveCoachPlan(plan: CoachPlanResult, categoryId: string, u
     const equipment = inventoryKeys(items.map(({ name }) => name));
     const dumbbellPair = hasDumbbellPair(items);
     if (!category) throw new SyncError('STALE_PROPOSAL');
-    for (const [index, { exerciseId }] of plan.exercises.entries()) {
+    for (const [index, { exerciseId, seconds, reps }] of plan.exercises.entries()) {
       const exercise = catalog[index] ?? homeMovements.get(exerciseId);
-      if (!exercise || exercise.mode !== 'reps' || (useInventory && (!supportsEquipment(exerciseRequirements(exercise), equipment)
+      const timed=seconds===30&&['home-plank','home-side-plank'].includes(exerciseId);
+      if (!exercise || (timed?exercise.mode!=='time':exercise.mode!=='reps'||!reps||seconds!==undefined) || (useInventory && (!supportsEquipment(exerciseRequirements(exercise), equipment)
         || (!dumbbellPair && needsDumbbellPair(exercise, exerciseRequirements(exercise)))))) {
         throw new SyncError('STALE_PROPOSAL');
       }
@@ -76,15 +80,17 @@ export async function saveCoachPlan(plan: CoachPlanResult, categoryId: string, u
       if (!saved) await upsertExercise(available);
     }
     return upsertRoutine({
-      name: plan.name, categoryId, note, order: ((await db.routines.orderBy('order').last())?.order ?? -1) + 1,
-      exercises: [...plan.exercises.map(({ exerciseId, sets, reps, restSec },index) => {
+      name: plan.name, categoryId, note, trainingPhase:plan.week?.phase, order: ((await db.routines.orderBy('order').last())?.order ?? -1) + 1,
+      exercises: [...plan.exercises.map(({ exerciseId, sets, reps=0, restSec, seconds },index) => {
+        if(seconds)return {exerciseId,sets,restSec,targetSec:seconds,progression:'off' as const,
+          ...(exerciseId==='home-side-plank'?{note:settings?.lang==='en'?'Switch sides at 15 s.':'Troque de lado aos 15 s.'}:{})};
         const exercise=catalog[index]??homeMovements.get(exerciseId)!;
         const loaded=usesExternalLoad(exercise);
         const adaptive=progress&&loaded;
         return {exerciseId,sets,restSec,...(plan.effortNote?{note:plan.effortNote}:{}),
           targetReps:adaptive?Math.min(reps,maxReps-1)+'–'+Math.min(maxReps,reps+2):String(reps),
           progression:adaptive?'double' as const:'off' as const,
-          ...(adaptive&&useInventory?{homeLoad:true}:{})};
+          ...(loaded&&useInventory?{homeLoad:true}:{})};
       }), ...(cardio ? [{ exerciseId: cardio.exerciseId, sets: 1, targetSec: cardio.seconds,
         restSec: 0, progression: 'off' as const }] : [])],
     });

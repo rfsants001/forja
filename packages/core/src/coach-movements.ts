@@ -77,7 +77,7 @@ export function movementIdentity(exercise: MovementDescription) {
   const forms: Record<string, string> = {
     'calf-raise': /\b(seated|sentad[oa])\b/.test(name) ? 'seated' : 'standing',
     'lateral-raise': /\b(seated|sentad[oa])\b/.test(name) ? 'seated' : 'standing',
-    'core-stability': /\bhollow\b/.test(name) ? 'hollow' : /\bdead bug\b/.test(name) ? 'dead-bug' : 'standard',
+    'core-stability': /\b(side plank|prancha lateral)\b/.test(name) ? 'side-plank' : /\bhollow\b/.test(name) ? 'hollow' : /\bdead bug\b/.test(name) ? 'dead-bug' : 'standard',
     'biceps-curl': /\b(concentration|concentrad[oa])\b/.test(name) ? 'concentration'
       : /\b(preacher|scott)\b/.test(name) ? 'preacher' : /\b(spider|aranha)\b/.test(name) ? 'spider' : 'standard',
     row: /\b(inverted|invers[oa]|australian)\b/.test(name) ? 'inverted'
@@ -99,4 +99,3 @@ export function movementIdentity(exercise: MovementDescription) {
     ? 'bodyweight-pullup' : exercise.resistance ?? '';
   return [family, resistance, angle, unilateral, grip, width, forms[family] ?? 'standard'].join(':');
 }
-

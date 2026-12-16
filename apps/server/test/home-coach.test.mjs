@@ -4,8 +4,9 @@ import { SEED_EXERCISES } from '../../web/src/db/seed-exercises.ts';
 import { eligiblePlanExercises, matchesPlanRole, planCandidates } from '../../web/src/lib/coach-catalog.ts';
 import { equipmentNames, suggestEquipment, recognizedEquipment, equipmentKey, exerciseRequirements, hasDumbbellPair, inventoryKeys, supportsEquipment } from '../../web/src/lib/equipment.ts';
 import { isCoachWorkingExercise } from '../../../packages/core/src/coach-exercises.ts';
-import { availableLoads,lastLoad } from '../../web/src/lib/home-load.ts';
+import { availableLoads,lastLoad,guidedLoad,loosePlates } from '../../web/src/lib/home-load.ts';
 import { homeMovements, pairedDumbbellExercises } from '../../web/src/lib/home-exercises.ts';
+import { recentWork, cycleStatus, sessionStage } from '../../web/src/lib/training-cycle.ts';
 import { createCoach } from '../src/coach.mjs';
 import { exerciseIdentity } from '../src/week-programming.mjs';
 
@@ -303,4 +304,153 @@ test('short dumbbell handles require plates and registration suggestions are val
   assert.equal(suggestEquipment(name)[0],'Barras para montar halteres');
   assert(suggestEquipment('barras curt').includes('Barras para montar halteres'));
   for(const en of [true,false])for(const {label} of equipmentNames(en))assert(recognizedEquipment(label),label);
+});
+
+function weeklyFixture(venue='home',days=6){
+  const available=eligiblePlanExercises(fullCatalog,inventory,'full',venue==='home',venue,'advanced').filter(e=>matchesPlanRole(e,'full'));
+  const requested=[...allArms,'abs'];
+  for(const id of ['home-plank','home-side-plank'])available.push(homeMovements.get(id));
+  const keep=new Set(['home-plank','home-side-plank','home-reverse-crunch','home-weighted-glute-bridge','home-dumbbell-rdl','home-standing-calf']);
+  for(const g of requested)keep.add(available.find(e=>e.primaryMuscle===g).id);
+  const exercises=planCandidates(available,venue==='home'?names:[],[],keep,venue==='home');
+  return {model:'fixture',goal:'muscle',venue,trainingLevel:'advanced',minutes:60,focus:'full',exercises,
+    week:{role:'full',variant:0,days,previous:[],recovery:'normal'},emphasis:{frequency:'daily',requested,volume:[]},
+    rotation:{weekdays:[1,2,3,4,5,6,0].slice(0,days),cycleWeeks:6}};
+}
+
+function weeklyCoach(generate){
+  return createCoach({id:'fixture',async listModels(){return {models:['fixture'],available:true}},generate});
+}
+
+test('one model call plans six days, lighter C, timed core, daily dose and exact repeats',async()=>{
+  let calls=0;
+  const body=weeklyFixture();
+  const coach=weeklyCoach(async (_model,_system,input,schema)=>{
+    calls++;
+    assert(schema.properties.blocks);
+    assert.deepEqual(input.schedule.map(d=>d.block),['A','B','C','A','B','C']);
+    assert.equal(input.cycleWeeks,6);
+    return {blocks:['A','B','C'].map(block=>({block,exercises:[
+      {exerciseId:'invalid',reps:90},{exerciseId:'home-hammer-curl',reps:12},
+      {exerciseId:'home-hammer-curl',reps:99},{exerciseId:'home-reverse-crunch',reps:13},
+    ]}))};
+  });
+  const {plans}=await coach.plan(body);
+  assert.equal(calls,1);
+  const totals=plans.map(p=>p.exercises.reduce((n,e)=>n+e.sets,0));
+  assert.deepEqual(totals,[23,21,18,23,21,18]);
+  assert(plans[2].estimatedMinutes<plans[1].estimatedMinutes);
+  assert(plans[1].estimatedMinutes<plans[0].estimatedMinutes);
+  const weekly={};
+  for(const [i,p] of plans.entries()){
+    assert(p.estimatedMinutes<=60);
+    const phase=i%3;
+    assert.equal(p.week.phase,phase);
+    assert.deepEqual(p.exercises,plans[phase].exercises);
+    if(i>=3)assert.equal(p.week.variation,'repeat');
+    const byMuscle={};
+    for(const move of p.exercises){
+      const item=body.exercises.find(e=>e.id===move.exerciseId);
+      assert(item);
+      const group=item.muscle==='lats'?'back':item.muscle;
+      byMuscle[group]=(byMuscle[group]??0)+move.sets;
+      weekly[group]=(weekly[group]??0)+move.sets;
+    }
+    for(const key of body.emphasis.requested)assert.equal(byMuscle[key],2,key);
+    const abs=p.exercises.find(e=>body.exercises.find(c=>c.id===e.exerciseId).muscle==='abs');
+    assert.equal(abs.exerciseId,['home-reverse-crunch','home-plank','home-side-plank'][phase]);
+    if(phase)assert.equal(abs.seconds,30);
+    if(phase===2)assert(p.exercises.some(e=>body.exercises.find(c=>c.id===e.exerciseId).family==='hip-extension'));
+    const pull=p.exercises.find(e=>body.exercises.find(c=>c.id===e.exerciseId).resistance==='barra fixa');
+    if(pull&&phase===2)assert.equal(pull.reps,4);
+  }
+  assert.equal(plans[0].exercises.find(e=>e.exerciseId==='home-hammer-curl').reps,12);
+  for(const key of ['chest','back','quads','glutes','hamstrings','shoulders','calves'])assert(weekly[key]>=10,key);
+});
+
+test('weekly validation rejects invalid schedules, empty provider choices and infeasible budgets',async()=>{
+  let calls=0;
+  const coach=weeklyCoach(async()=>{calls++;return {blocks:[{block:'A',exercises:[{exerciseId:'alien'}]}]}});
+  const body=weeklyFixture();
+  await assert.rejects(coach.plan({...body,rotation:{weekdays:[1,1,2,3,4,5]}}));
+  await assert.rejects(coach.plan({...body,rotation:null}));
+  assert.equal(calls,0);
+  await assert.rejects(coach.plan(body),{code:'INVALID_PROVIDER_RESPONSE'});
+  const partial=weeklyCoach(async(_,__,input)=>({blocks:[{block:'B',exercises:[{exerciseId:input.exercises[0].id,reps:8}]}]}));
+  await assert.rejects(partial.plan({...body,minutes:15}),{code:'SESSION_DURATION_TOO_SHORT'});
+  const gym=weeklyFixture('gym',4);
+  const {plans}=await partial.plan(gym);
+  assert.deepEqual(plans.map(p=>p.week.phase),[0,1,0,1]);
+  assert(plans.every(p=>p.estimatedMinutes<=60));
+  assert.equal(plans[0].week.accepted,0);
+  const light=await partial.plan({...body,week:{...body.week,recovery:'light'}});
+  assert(light.plans.every(p=>p.exercises.every(e=>e.sets===1)));
+});
+
+test('unknown handle weights expose plate-only assemblies without fabricating a total',()=>{
+  const pair=homeMovements.get('home-supine-floor-press');
+  assert.equal(availableLoads(pair,inventory).length,0);
+  const weights=loosePlates(pair,inventory);
+  assert.deepEqual(weights.map(([kg])=>kg),[6,8,10,14,16,18,24]);
+  assert(!weights.some(([,side])=>side.includes('× 10 kg')));
+  const bar=homeMovements.get('home-ez-curl');
+  assert(loosePlates(bar,inventory).some(([kg,side])=>kg===20&&side==='1 × 10 kg'));
+  assert(availableLoads(bar,inventory.map(item=>item.id==='ez'?{...item,unitWeightKg:6}:item)).some(([kg])=>kg===26));
+});
+
+test('progression respects effort, available increments, all sets and the light block',()=>{
+  const exercise=homeMovements.get('home-ez-curl');
+  const set={done:true,reps:12,weightKg:12,effort:{rir:3}};
+  const ctx={exercise,config:{exerciseId:exercise.id,sets:2,homeLoad:true},routineId:'A',min:10,max:12,
+    prescription:{weightKg:14.5,reps:10,reason:{key:'doubleWeight'}},
+    inventory:[{name:'Barra W',quantity:1,unitWeightKg:10},{name:'Anilhas',quantity:4,unitWeightKg:1}]};
+  function next(sets,extra={}){
+    return guidedLoad({...ctx,logs:[{routineId:'A',dateISO:'2026-12-01',entries:[{exerciseId:exercise.id,sets,target:{sets:2}}]}],...extra});
+  }
+  assert.equal(next([set,set]).weightKg,14);
+  assert.equal(next([set,{...set,reps:11}]).weightKg,12);
+  assert.equal(next([set,{...set,done:false}]).weightKg,12);
+  assert.equal(next([set,{...set,effort:{rir:0}}]).weightKg,12);
+  assert.equal(next([set,set],{strained:true}).weightKg,12);
+  assert.equal(next([set,set],{calibration:true}).weightKg,12);
+  assert.equal(next([set,set],{recovery:true}).weightKg,10);
+  assert.equal(next([set,set],{routineId:'C',phase:2}).weightKg,10);
+  assert.equal(next([set,set],{inventory}).weightKg,undefined);
+  assert.equal(next([set,set],{inventory:ctx.inventory.slice(0,1)}).weightKg,undefined);
+});
+
+test('cycle uses completed dates only, applies to its own routines and exits early recovery',()=>{
+  const config={cycleRoutineIds:['A'],cycleStart:'2026-12-01',cycleWeeks:4};
+  const exercises=new Map([['press',{primaryMuscle:'chest',secondaryMuscles:['triceps']}],['curl',{primaryMuscle:'biceps'}]]);
+  const row={done:true,reps:7};
+  const logs=['2026-12-01','2026-12-03'].map(dateISO=>({dateISO,routineId:'A',
+    entries:['press','curl'].map(exerciseId=>({exerciseId,sets:[row,{...row,done:false}],target:{reps:'8'},warmupSets:[row]}))}));
+  const stats=recentWork(logs,exercises,'2026-12-07');
+  assert.equal(stats.get('chest').direct,2);
+  assert.equal(stats.get('triceps').indirect,2);
+  const stage=(date,history=logs)=>cycleStatus(config,date,history,exercises)?.stage;
+  assert.equal(stage('2026-11-30'),undefined);
+  assert.equal(stage('2026-12-07'),'base');
+  assert.equal(stage('2026-12-08',[logs[0],logs[0]]),'build');
+  assert.equal(stage('2026-12-08'),'early');
+  assert.equal(stage('2026-12-14'),'early');
+  assert.equal(stage('2026-12-15'),'build');
+  assert.equal(stage('2026-12-22'),'recovery');
+  assert.equal(stage('2026-12-29'),'complete');
+  assert.equal(sessionStage({id:'B',trainingPhase:0},config,'2026-12-08',logs,exercises),undefined);
+  assert.equal(sessionStage({id:'A',trainingPhase:0},config,'2026-12-08',logs,exercises),'early');
+});
+
+test('weekly model can place glutes on A and move calves to B while preserving frequency',async()=>{
+  const body=weeklyFixture();
+  const coach=weeklyCoach(async()=>({blocks:[
+    {block:'A',exercises:[{exerciseId:'home-weighted-glute-bridge',reps:7},{exerciseId:'home-dumbbell-rdl',reps:8}]},
+    {block:'B',exercises:[{exerciseId:'home-dumbbell-rdl',reps:10},{exerciseId:'home-standing-calf',reps:12}]},
+    {block:'C',exercises:[{exerciseId:'home-weighted-glute-bridge',reps:12},{exerciseId:'home-standing-calf',reps:12}]}
+  ]}));
+  const {plans}=await coach.plan(body);
+  assert(plans[0].week.fromModel.includes('home-weighted-glute-bridge'));
+  assert(!plans[0].exercises.some(e=>e.exerciseId==='home-standing-calf'));
+  assert(plans[1].week.fromModel.includes('home-standing-calf'));
+  assert(plans[2].week.fromModel.includes('home-standing-calf'));
 });

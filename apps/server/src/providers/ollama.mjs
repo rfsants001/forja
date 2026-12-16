@@ -51,7 +51,7 @@ export function ollamaProvider(endpoint) {
     const response = await request('/api/chat', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal,
       body: JSON.stringify({
-        model, stream: false, format: schema, options: { temperature: 0.15, num_predict: 700 },
+        model, stream: false, format: schema, options: { temperature: 0.15, num_predict: input.schedule ? 2400 : 700 },
         messages: [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify(input) }],
       }),
     });

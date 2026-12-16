@@ -10,7 +10,9 @@ import { coachName } from '../lib/coach-names';
 //   G8 — Detecção de PR ao marcar série e toast celebratório; prs gravados no WorkoutLog.
 
 import '../styles/treino.css';
-import { availableLoads,lastLoad } from '../lib/home-load';
+import { availableLoads, guidedLoad, lastLoad } from '../lib/home-load';
+import { LoadChoices } from '../components/LoadChoices';
+import { sessionStage, recentWork, effortNote, type CycleStage } from '../lib/training-cycle';
 import { equipmentItems } from '../lib/equipment';
 import type { Settings } from '@forja/core';
 
@@ -64,30 +66,19 @@ function fmtSecs(total: number): string {
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
-function buildActiveExercise(config: RoutineExercise, exercise: Exercise, workouts: WorkoutLog[], routineId: string, settings: Settings): ActiveExercise {
+function buildActiveExercise(config: RoutineExercise, exercise: Exercise, workouts: WorkoutLog[], routineId: string, settings: Settings,
+  phase:Routine['trainingPhase'],stage:CycleStage|undefined,strained:boolean): ActiveExercise {
+  const adaptive=phase!==undefined && exercise.mode!=='cardio' && (!config.progression||['double','off'].includes(config.progression));
+  const recovery=adaptive&&(stage==='recovery'||stage==='early');
+  const calibration=adaptive&&stage==='base';
   let prescription = nextPrescription({ workouts, config, routineId });
-  if(config.homeLoad && config.progression==='double'){
-    const options=availableLoads(exercise,equipmentItems(settings));
-    const latest=lastLoad(workouts,exercise.id,routineId);
-    const measured=latest?.weightKg;
-    const en=settings.lang==='en';
-    let weight=prescription.weightKg??measured;
-    const pushing=prescription.reason?.key==='doubleWeight';
-    const fatigued=latest?.highEffort||lastLoad(workouts,exercise.id)?.highEffort;
-    if(measured!==undefined&&weight!==undefined&&weight>measured&&!pushing)weight=measured;
-    if(pushing && measured!==undefined){
-      const next=options.find(([kg])=>kg>measured)?.[0];
-      weight=!fatigued && next!==undefined && next-measured<=(config.incrementKg??2.5)?next:measured;
-    }
-    if(weight!==undefined&&!options.some(([kg])=>kg===weight))weight=undefined;
-    const why=weight===undefined
-      ? (en?'Set a starting weight. Check inventory and handle weights.':'Calibre a carga. Confira o inventário e o peso das barras.')
-      : (en?'Check the suggested weight before starting.':'Confira a carga sugerida antes de começar.')+
-        (fatigued&&pushing?(en?' No increase after high effort.':' Sem aumento após esforço alto.'):'');
-    const held=pushing&&measured!==undefined&&weight===measured;
-    const reps=held&&config.targetReps?parseRepsRange(config.targetReps).max:prescription.reps;
-    prescription={...prescription,reps,weightKg:weight,reason:undefined,
-      why:why+(held&&!fatigued?(en?' No compatible increment.':' Sem incremento compatível.'):'')};
+  if((config.homeLoad||adaptive)&&config.progression==='double'&&config.targetReps){
+    const {min,max}=parseRepsRange(config.targetReps);
+    prescription=guidedLoad({config,exercise,logs:workouts,routineId,inventory:equipmentItems(settings),min,max,
+      prescription,en:settings.lang==='en',phase,recovery,calibration,strained});
+  }else if(recovery){
+    prescription={...prescription,weightKg:undefined,reason:undefined,
+      why:settings.lang==='en'?'Use an easy effort.':'Mantenha o esforço leve.'};
   }
   const mainSets = prescription.mainSets;
   const isReps = exercise.mode === 'reps';
@@ -96,18 +87,19 @@ function buildActiveExercise(config: RoutineExercise, exercise: Exercise, workou
   const distanceM = exercise.mode === 'cardio' ? config.targetDistanceM : undefined;
   const speedKmh = exercise.mode === 'cardio' ? config.targetSpeedKmh : undefined;
   const weightKg = isReps && mainSets === undefined ? config.targetWeightKg ?? prescription.weightKg : undefined;
-  const count = mainSets?.length ?? config.sets;
+  const count = recovery?1:mainSets?.length ?? config.sets;
   return {
     exerciseId: exercise.id,
     name: coachName(exercise,settings.lang==='en'),
     mode: exercise.mode,
     restSec: config.restSec,
     targetSecMax: config.targetSecMax,
-    note: config.note,
+    note: (recovery||calibration)&&isReps?effortNote(phase,recovery,settings.lang==='en',calibration):config.note,
     supersetGroup: config.supersetGroup,
     prescription,
     target: {
       sets: count,
+      ...(recovery?{recovery:true as const}:{}),
       policy: config.progression ?? 'off',
       reps: mainSets === undefined && reps !== undefined ? String(reps) : undefined,
       sec, distanceM, speedKmh, weightKg, mainSets,
@@ -778,10 +770,15 @@ export function TreinoGuiado() {
 
         if (routine.exercises.length === 0) throw new Error(t('tg.emptyRoutine'));
         const fetchedSettings = await getSettings();
+        const stage=sessionStage(routine,fetchedSettings,today,workouts,exercisesMap);
+        const monitoring=recentWork(workouts,exercisesMap,today);
+        const history=workouts.map(w=>({...w,entries:w.entries.filter(e=>!e.target.recovery)}));
         const exercises = routine.exercises.map((cfg) => {
           const exercise = exercisesMap.get(cfg.exerciseId);
           if (exercise === undefined) throw new Error(t('tg.missingExercise'));
-          return buildActiveExercise(cfg, exercise, workouts, routine.id, fetchedSettings);
+          const muscle=exercise.primaryMuscle==='lats'?'back':exercise.primaryMuscle;
+          const strained=(monitoring.get(muscle)?.difficult.size??0)>=2;
+          return buildActiveExercise(cfg, exercise, history, routine.id, fetchedSettings,routine.trainingPhase,stage,strained);
         });
 
         start({
@@ -1090,7 +1087,12 @@ export function TreinoGuiado() {
               : ''}
           </div>
 
+          {currentEx.target.recovery&&<p className="dose-total">{settings?.lang==='en'?'Recovery week · reduced sets':'Semana de recuperação · séries reduzidas'}</p>}
           {currentEx.note && <p className="hint">{currentEx.note}</p>}
+          {currentConfig?.progression==='double'&&currentConfig.targetReps&&<p className="hint">
+            {settings?.lang==='en'?'Range':'Faixa'} · {currentConfig.targetReps} {settings?.lang==='en'?'reps per set':'reps por série'}
+            {previous&&<> · {settings?.lang==='en'?'Last':'Última série'} · {previous.weightKg} kg × {previous.reps??'—'}</>}
+          </p>}
 
           {/* Dica discreta de prescrição */}
           {prescription !== undefined && <p className="tg-why">{prescription.reason
@@ -1199,11 +1201,9 @@ export function TreinoGuiado() {
           {/* Calculadora de anilhas (G15) — só no modo reps com peso */}
           {!isTimedMode && homeMode && <div className="forge-strip">
             {exData?.equipment.some(k=>/halter|dumbbell/i.test(k))&&<strong>{settings?.lang==='en'?'Per dumbbell':'Por halter'}</strong>}
-            {previous&&<span>{settings?.lang==='en'?'Last':'Anterior'} · {previous.weightKg} kg × {previous.reps??'—'}</span>}
             {setup?.[1]&&<strong>{settings?.lang==='en'?'Each side':'Por lado'} · {setup[1]}</strong>}
             {chosenWeight!==undefined&&!setup&&<p role="status">{settings?.lang==='en'?'Weight not confirmed in inventory':'Carga não confirmada no inventário'}</p>}
-            {!!weights.length&&<details><summary>{settings?.lang==='en'?'Available weights':'Cargas disponíveis'}</summary>
-              <p>{weights.map(([kg])=>kg).join(' · ')} kg</p></details>}
+            {exData&&<LoadChoices exercise={exData} inventory={equipmentItems(settings)} en={settings?.lang==='en'}/>}
           </div>}
           {!isTimedMode && !homeMode && (
             <PlateCalc

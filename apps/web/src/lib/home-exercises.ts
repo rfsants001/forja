@@ -36,6 +36,8 @@ export const homeMovements = new Map([
   movement('plate-squat', 'Agachamento segurando anilha', 'quads', ['anilha'], ['glutes']),
   movement('plate-raise', 'Elevação frontal com anilha', 'shoulders', ['anilha'], []),
   movement('plate-curl', 'Rosca com anilha', 'biceps', ['anilha'], ['forearms']),
+  { ...movement('plank', 'Prancha frontal', 'abs', ['peso corporal'], ['obliques']), mode:'time' as const },
+  { ...movement('side-plank', 'Prancha lateral', 'abs', ['peso corporal'], ['obliques']), mode:'time' as const },
   movement('hollow-rock', 'Hollow body rocks', 'abs', ['peso corporal'], ['obliques']),
   movement('reverse-crunch', 'Abdominal reverso no chão', 'abs', ['peso corporal'], []),
   movement('plate-twist', 'Rotação de tronco no chão com anilha', 'abs', ['anilha'], []),

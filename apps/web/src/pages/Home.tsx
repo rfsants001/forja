@@ -1,3 +1,4 @@
+import { cycleStatus, recentWork, stageText } from '../lib/training-cycle';
 import { TrainingProfiles } from '../components/TrainingProfiles';
 import { OfflinePanel } from '../components/OfflinePanel';
 import { LoadTrend } from '../components/LoadTrend';
@@ -6,7 +7,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowDownToLine, ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronRight, Dumbbell, Play, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { muscleLabelI18n } from '../lib/labels';
-import { daysBetween, addDays, compareWorkouts, computeStreak, effectiveRoutine, fromISO, startOfWeek, toISO } from '@forja/core';
+import { addDays, compareWorkouts, computeStreak, effectiveRoutine, fromISO, startOfWeek, toISO } from '@forja/core';
 import { db } from '../db/db';
 import { getWeekPlan, listOverrides } from '../db/repo';
 import { useSessionStore } from '../store/session';
@@ -20,19 +21,11 @@ export function Home() {
       db.routines.toArray(), getWeekPlan(), listOverrides(), db.workouts.toArray(),
       db.settings.get('app'), db.bodyweight.orderBy('dateISO').last(),
     ]);
-    const weekLogs=workouts.filter(w=>w.dateISO>=addDays(today,-6)&&w.dateISO<=today);
-    const ids=[...new Set(weekLogs.flatMap(w=>w.entries.map(e=>e.exerciseId)))];
-    const muscles=new Map((await db.exercises.bulkGet(ids)).map(e=>[e?.id,e?.primaryMuscle]));
-    const load=new Map<string,{total:number,last:string}>();
-    for(const log of weekLogs)for(const entry of log.entries){
-      const muscle=muscles.get(entry.exerciseId);
-      const count=entry.sets.filter(s=>s.done).length;
-      if(!muscle||!count)continue;
-      const key=muscleLabelI18n(muscle,settings?.lang??'pt');
-      const prior=load.get(key);
-      load.set(key,{total:(prior?.total??0)+count,last:prior&&prior.last>log.dateISO?prior.last:log.dateISO});
-    }
-    const cycleWeek=settings?.cycleStart?1+Math.floor(daysBetween(settings.cycleStart,today)/7):0;
+    const recent=workouts.filter(w=>w.dateISO>=addDays(today,-13)&&w.dateISO<=today);
+    const ids=[...new Set(recent.flatMap(w=>w.entries.map(e=>e.exerciseId)))];
+    const catalog=new Map((await db.exercises.bulkGet(ids)).flatMap(e=>e?[[e.id,e] as const]:[]));
+    const load=recentWork(recent,catalog,today);
+    const cycle=cycleStatus(settings,today,recent,catalog);
     const routineById = new Map(routines.map((routine) => [routine.id, routine]));
     const routineOn = (date: string) => {
       const id = effectiveRoutine(date, plan, overrides);
@@ -52,7 +45,7 @@ export function Home() {
       return { date, routine: routineOn(date), completed: completedDates.has(date) };
     });
     return {
-      settings,load:[...load],cycleWeek,cycleWeeks:settings?.cycleWeeks,lang: settings?.lang, todayRoutine, next, week, routineById, total: workouts.length, latestWeight,
+      settings,load:[...load],cycle,lang: settings?.lang, todayRoutine, next, week, routineById, total: workouts.length, latestWeight,
       todayExercises: preview.flatMap((item, index) => {
         const exercise = exerciseNames[index];
         return exercise ? [{ name: exercise.name, sets: item.sets, reps: item.targetReps }] : [];
@@ -91,9 +84,11 @@ export function Home() {
       </header>
 
       <TrainingProfiles compact settings={dashboard?.settings}/>
-      {dashboard?.cycleWeeks&&dashboard.cycleWeek>0&&<div className="forge-strip">
-        <strong>{dashboard.cycleWeek>dashboard.cycleWeeks?(en?'Cycle complete':'Ciclo concluído'):(en?'Week ':'Semana ')+dashboard.cycleWeek+' / '+dashboard.cycleWeeks}</strong>
-        <progress aria-label={en?'Cycle':'Ciclo'} max={dashboard.cycleWeeks} value={Math.min(dashboard.cycleWeek,dashboard.cycleWeeks)}/>
+      {dashboard?.cycle&&<div className="forge-strip">
+        <strong>{dashboard.cycle.stage==='complete'?(en?'Cycle complete':'Ciclo concluído'):(en?'Week ':'Semana ')+dashboard.cycle.week+' / '+dashboard.cycle.weeks}</strong>
+        <progress aria-label={en?'Cycle':'Ciclo'} max={dashboard.cycle.weeks} value={Math.min(dashboard.cycle.week,dashboard.cycle.weeks)}/>
+        {dashboard.cycle.adaptive&&<span>{stageText(dashboard.cycle.stage,en)}
+          {dashboard.cycle.stage==='early'&&' · '+dashboard.cycle.difficult.map(m=>muscleLabelI18n(m,en?'en':'pt')).join(', ')}</span>}
         <Link to="/perfil/assistente?aba=revisao">{en?'Review':'Revisar'}</Link></div>}
       <div className="journal-grid">
         <section className="journal-panel journal-session" aria-labelledby="today-workout">
@@ -157,9 +152,11 @@ export function Home() {
         </section>
 
         {!!dashboard?.load.length&&<section className="journal-panel forge-load"><h2>{en?'Last 7 days':'Últimos 7 dias'}</h2>
-          <p className="hint">{en?'Completed sets by primary muscle and last training date.':'Séries concluídas por músculo principal e data do último treino.'}</p>
+          <p className="hint">{en?'Completed sets · direct / indirect. Highlighted groups missed reps or reached maximum effort on two or more days.':'Séries concluídas · diretas / indiretas. O destaque indica repetições abaixo da meta ou esforço máximo em dois ou mais dias.'}</p>
           <div className="forge-strip">{dashboard.load.map(([name,item])=><div key={name}>
-            <strong>{name} · {item.total}</strong><br/><time dateTime={item.last}>{dateShort.format(fromISO(item.last))}</time>
+            <strong>{muscleLabelI18n(name,en?'en':'pt')} · {item.direct} / {item.indirect}</strong>
+            {item.difficult.size>=2&&<p className="dose-total">{en?'Review recovery':'Reveja a recuperação'} · {item.difficult.size} {en?'days':'dias'}</p>}
+            {item.last&&<><br/><time dateTime={item.last}>{dateShort.format(fromISO(item.last))}</time></>}
           </div>)}</div></section>}
         <section className="journal-panel journal-recent" aria-labelledby="journal-recent">
           <header className="journal-panel-heading">

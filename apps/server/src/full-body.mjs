@@ -5,8 +5,8 @@ import { assert } from './storage.mjs';
 // priority when time is limited. A slot always refers to the submitted catalog.
 const templates = [
   ['knee', 'vertical', 'chest', 'hamstrings', 'press', 'calves', 'biceps', 'triceps'],
-  ['knee', 'row', 'chest', 'glutes', 'lateral', 'abs', 'triceps', 'biceps'],
-  ['knee', 'vertical', 'chest', 'hamstrings', 'calves', 'glutes', 'biceps', 'triceps'],
+  ['knee', 'row', 'chest', 'glutes', 'lateral', 'hamstrings', 'triceps', 'biceps'],
+  ['knee', 'vertical', 'chest', 'glutes', 'calves', 'abs', 'biceps', 'triceps'],
 ];
 // A home setup can use different grips between blocks, but keep them fixed on the repeat.
 const preferences = [
@@ -29,7 +29,26 @@ export function frequentHypertrophy(input) {
   return input.goal==='muscle' && input.trainingLevel && input.week?.role==='full' && input.week.days>=4;
 }
 
-export function fullBodyBlock(input, model, limit) {
+// Choose which two blocks will share each accessory group from the model's
+// joint proposal. Each combination preserves two exposures per ABC rotation.
+export function accessoryLayout(input, choices) {
+  if(input.week.days<5||input.emphasis?.requested.includes('calves'))return;
+  const catalog=new Map(input.exercises.map(e=>[e.id,e.muscle]));
+  const selected=['A','B','C'].map(key=>new Set((choices.get(key)??[]).map(e=>catalog.get(e.exerciseId))));
+  const groups=['hamstrings','glutes','calves'];
+  let best;
+  let bestScore=-1;
+  for(const ab of groups)for(const bc of groups){
+    if(ab===bc)continue;
+    const ac=groups.find(m=>m!==ab&&m!==bc);
+    const layout=[[ab,ac],[bc,ab],[bc,ac]];
+    const score=layout.reduce((n,row,i)=>n+row.filter(m=>selected[i].has(m)).length,0);
+    if(score>bestScore){bestScore=score;best={hamstrings:ab,glutes:bc,calves:ac};}
+  }
+  return best;
+}
+
+export function fullBodyBlock(input, model, limit, layout) {
   const {variant,previous,days,recovery}=input.week;
   const reduced=recovery==='light';
   const period=days===4?2:3;
@@ -37,7 +56,10 @@ export function fullBodyBlock(input, model, limit) {
   const compact=input.minutes<40;
   const requested=input.emphasis?.frequency==='daily' ? [...new Set(input.emphasis.requested)] : [];
   const prior=previous[variant-period]?.exercises;
-  const template=templates[phase];
+  // Reserve the shortest day for a smaller number of bilateral movements.
+  const template=templates[phase].map(slot=>layout?.[slot]??slot);
+  const periodized=days>=5;
+  const core=['home-reverse-crunch','home-plank','home-side-plank'][phase];
   const catalog=new Map(input.exercises.map(c=>[c.id,c]));
   const selected=[];
   const identities=new Set();
@@ -52,7 +74,7 @@ export function fullBodyBlock(input, model, limit) {
       && (slot!=='chest'||c.family==='chest-press'||c.family==='chest-fly');
   };
   function choose(slot) {
-    const preferred=slot==='knee' && phase===2 && !compact?['lunge','squat','leg-press']:
+    const preferred=slot==='knee' && phase===2?['squat','leg-press','lunge']:
       slot==='forearms'&&phase===1?['wrist-extension','wrist-flexion']:families[slot];
     function score(c) {
       const rank=preferred.indexOf(c.family);
@@ -60,24 +82,35 @@ export function fullBodyBlock(input, model, limit) {
       const same=prior?.some(e=>e.exerciseId===c.id);
       const exact=reference.some(r=>normal(r.name)===name);
       const similar=reference.some(r=>c.family&&movementFamilyFor(r)===c.family);
-      return (exact?200:similar?15:0)+(same?100:0)+(rank<0?0:32-9*rank)
+      const suggested=modelIDs.has(c.id);
+      const recentlyUsed=previous.slice(0,phase).some(day=>day.exercises.some(e=>e.exerciseId===c.id));
+      // A model choice can override equipment preferences, but not an exact repeat, a
+      // reference or the rotation of core work when the same drill was already used.
+      return (exact?400:similar?15:0)+(same?300:0)+(rank<0?0:32-9*rank)
+        +(suggested?70:0)+(slot==='abs'&&c.id===core?60:0)
+        -(recentlyUsed?(slot==='abs'?180:12):0)
         +(input.venue==='home'&&preferences[phase].includes(c.id)?14:0)
-        +(group(slot)===c.muscle?4:0)+(modelIDs.has(c.id)?5:0)
+        +(group(slot)===c.muscle?4:0)
         +(c.id.startsWith('home-')?7:0)+(c.id.startsWith('ds-')?-3:0)
         +(c.resistance==='anilha'&&slot==='biceps'?-20:0)
         +(c.resistance==='peso corporal'&&slot==='knee'?-10:0)
         +(c.resistance==='barra ez'&&['biceps','triceps','row'].includes(slot)?6:0)
-        -(isUnilateralMovement(c)?(compact?30:4):0);
+        -((isUnilateralMovement(c)||c.family==='lunge')?(compact||phase===2?40:4):0);
     }
-    return input.exercises.filter(c=>matches(slot,c)&&!identities.has(movementIdentity(c)))
-      .sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];
+    const candidates=input.exercises.filter(c=>matches(slot,c)&&!identities.has(movementIdentity(c)));
+    // A different implement does not turn a third Romanian deadlift into a
+    // different pattern. Prefer an actual bridge/thrust on the glute slot.
+    const bridges=slot==='glutes'?candidates.filter(c=>c.family==='hip-extension'):[];
+    const pool=bridges.length?bridges:candidates;
+    return pool.sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];
   }
   // A daily request takes an actual exercise slot, never credit from a secondary muscle.
   const order=[...new Set([...template.slice(0,3),...requested,...template.slice(3),'hamstrings','glutes','calves','abs','lateral'])];
   // Keep the two main patterns for the posterior chain, shoulders and calves
   // in the rotation even when all three arm groups were explicitly requested.
   const emphasisSlots=requested.filter(x=>!template.slice(0,6).includes(x)).length;
-  const capacity=Math.min(10,Math.max(limit,(limit===8?6:4)+emphasisSlots));
+  const base=Math.min(10,Math.max(limit,(limit===8?6:4)+emphasisSlots));
+  const capacity=phase===2 ? Math.max(3+requested.length,Math.min(9,base)) : base;
   for(const slot of order){
     if(selected.length>=capacity)break;
     if(selected.some(s=>group(s.slot)===group(slot)))continue;
@@ -87,23 +120,29 @@ export function fullBodyBlock(input, model, limit) {
     const main=major.has(candidate.family);
     const unilateral=isUnilateralMovement(candidate)||candidate.family==='lunge';
     const muscle=candidate.muscle;
-    const standard=main?[8,10,10][phase]:['calves','forearms','abs','shoulders'].includes(muscle)?12:10;
+    const bodyweight=main&&['peso corporal','barra fixa','paralelas'].includes(candidate.resistance);
+    // A fixed resistance cannot be made easier by prescribing twice as many reps.
+    const standard=bodyweight?[6,5,4][phase]:main?[6,9,12][phase]:['calves','forearms','abs','shoulders'].includes(muscle)?12:10;
     const matched=prior?.find(e=>e.exerciseId===candidate.id)??model.find(e=>e.exerciseId===candidate.id);
-    const reps=Math.min(standard+2,Math.max(standard,matched?.reps??standard));
-    // Spread volume across repeats, with more sets for less frequent slots.
-    const three=days<=5 && main || phase===0 && slot==='hamstrings'
-      || phase===1 && ['glutes','lateral'].includes(slot) || phase===2 && slot==='calves';
+    const reps=bodyweight?standard:Math.min(standard+(main?1:2),Math.max(standard,matched?.reps??standard));
+    // Move work towards A and B. C has no third sets. Never trim the daily dose to
+    // meet a time budget. When a week is explicitly reduced, use one set instead.
+    const three=phase===0 && template.slice(3,6).includes(slot)
+      || phase===1 && slot===template[3] || !periodized && main;
     const sets=reduced?1:requested.includes(slot)?2:three?3:2;
-    const restSec=main?(compact?90:120):60;
-    selected.push({slot,unilateral,priority:required.has(slot),entry:{exerciseId:candidate.id,sets,reps,restSec}});
+    const restSec=main?(compact?90:[135,120,90][phase]):60;
+    const dose=candidate.timed ? {seconds:30} : {reps};
+    selected.push({slot,unilateral,priority:required.has(slot),entry:{exerciseId:candidate.id,sets,...dose,restSec}});
   }
   const covered=slot=>selected.some(s=>s.slot===slot);
   assert(template.slice(0,3).every(covered)&&requested.every(covered),'PLAN_COMPOSITION_UNAVAILABLE',422);
   // Compounds precede isolation work.
   const rank=s=>template.slice(0,3).includes(s.slot)?0:major.has(catalog.get(s.entry.exerciseId).family)?1:2;
-  selected.sort((a,b)=>rank(a)-rank(b));
+  const orderOf=s=>model.findIndex(e=>e.exerciseId===s.entry.exerciseId);
+  const modelRank=s=>orderOf(s)<0?Infinity:orderOf(s);
+  selected.sort((a,b)=>rank(a)-rank(b)||modelRank(a)-modelRank(b));
   const seconds=()=>300+selected.reduce((sum,{entry:e,unilateral},i)=>
-    sum+e.sets*((e.reps+2)*3*(unilateral?2:1)+e.restSec)-(i===selected.length-1?e.restSec:0),0);
+    sum+e.sets*((e.seconds??(e.reps+2)*3*(unilateral?2:1))+e.restSec)-(i===selected.length-1?e.restSec:0),0);
   // Never fill an arbitrary exercise count by stripping the working sets.
   while(seconds()>input.minutes*60){
     const third=selected.findLast(s=>s.entry.sets>2);
@@ -116,6 +155,7 @@ export function fullBodyBlock(input, model, limit) {
   const repeated=!!prior&&prior.length===exercises.length&&prior.every(e=>exercises.some(x=>x.exerciseId===e.exerciseId));
   const estimatedMinutes=Math.ceil(seconds()/60);
   assert(estimatedMinutes<=input.minutes,'SESSION_DURATION_TOO_SHORT',422);
-  return {exercises,estimatedMinutes,week:{role:'full',variant,phase,variation:repeated?'repeat':variant?'exercises':'initial',
+  const fromModel=exercises.filter(e=>modelIDs.has(e.exerciseId)).map(e=>e.exerciseId);
+  return {exercises,estimatedMinutes,week:{role:'full',variant,phase,accepted:fromModel.length,fromModel,variation:repeated?'repeat':variant?'exercises':'initial',
     changedExercises:exercises.filter(e=>!previous.at(-1)?.exercises.some(p=>p.exerciseId===e.exerciseId)).length}};
 }

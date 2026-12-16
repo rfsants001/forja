@@ -168,3 +168,24 @@ html[data-motion=off] *,html[data-motion=off] *::before,html[data-motion=off] *:
 .weekly-volume .fixed-group :is(th,td:first-of-type){color:var(--accent);font-weight:700}
 @media(max-width:540px){.weekly-volume table{font-size:12px}.weekly-volume :is(td,th){padding:7px 3px}.weekly-volume td{white-space:nowrap}}
 @media(prefers-reduced-motion:no-preference){html:not([data-motion=off]) :is(.weekly-volume,.full-body-preset,.budget-line){animation:forge-enter .22s ease-out}}
+
+/* Weekly rotation and load details share the existing forge palette. */
+.cycle-preview,.dose-alert,.load-choices{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.cycle-preview,.dose-alert{padding:14px;border:1px solid var(--border);border-inline-start:3px solid var(--accent);border-radius:6px}
+.cycle-preview{margin:12px 0;display:grid;gap:10px}
+.cycle-preview header,.dose-week,.load-choices li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:5px 14px}
+.cycle-preview ol{list-style:none;display:flex;gap:4px;margin:0;padding:0}
+.cycle-preview ol li{flex:1 1 0;min-width:0;border-block-start:4px solid var(--accent);padding-top:4px;font-size:.75rem;text-align:center;font-variant-numeric:tabular-nums}
+.cycle-preview li[data-stage=base]{border-color:currentColor}
+.cycle-preview li[data-stage=recovery]{border-color:var(--text-muted);border-top-style:dashed}
+.cycle-preview p,.dose-alert p{font-size:.84rem;line-height:1.5;margin:4px 0}
+.cycle-preview b,.dose-total,.dose-week strong,.load-choices summary,.dose-alert summary{color:var(--accent)}
+.cycle-preview b{display:inline-block;min-width:3.4rem;font-variant-numeric:tabular-nums}
+.dose-week,.dose-total{font-size:.9rem;font-variant-numeric:tabular-nums}
+.dose-alert,.dose-week{margin:10px 0}
+.load-choices{flex-basis:100%;width:100%;font-size:.83rem}
+.load-choices summary,.dose-alert summary{cursor:pointer;padding:7px 0;line-height:1.35}
+.load-choices ul{display:grid;gap:5px;list-style:none;max-height:190px;overflow:auto;margin:6px 0;padding:0}
+.load-choices li{border-top:1px solid var(--border);padding:6px 0}
+.load-choices[open] div,.dose-alert[open] p,.cycle-preview{animation:forge-enter .23s ease-out both}
+@media(prefers-reduced-motion:reduce){.load-choices[open] div,.dose-alert[open] p,.cycle-preview{animation:none}}

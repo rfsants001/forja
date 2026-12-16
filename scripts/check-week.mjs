@@ -8,6 +8,7 @@ import {createForjaServer} from '../apps/server/src/index.mjs';
 const directory=await mkdtemp(join(tmpdir(),'forja-week-'));
 const origin='http://127.0.0.1:18991';
 const preset=process.env.FORJA_PRESET==='1';
+const abs=process.env.FORJA_ABS==='1';
 const artifacts=process.env.FORJA_QA_ARTIFACTS;
 let calls=0;
 const server=createForjaServer({directory,origin,desktopToken:'test-only',coachProvider:{id:'ollama',
@@ -18,20 +19,24 @@ const server=createForjaServer({directory,origin,desktopToken:'test-only',coachP
       const mode=process.env.FORJA_FREQUENCY||'daily';
       const muscles=['biceps','triceps','forearms','abs','calves'];
       assert.equal(input.emphasis.frequency,mode);
-      if(mode==='alternate')assert.deepEqual(input.emphasis.requested,[muscles[calls%5]]);
-      if(mode==='smart')assert(input.emphasis.requested.length<=1);
-      if(calls)assert(input.emphasis.volume.some(m=>m.direct+m.indirect>0));
+      assert.deepEqual(input.emphasis.requested,muscles);
     }
     if(preset){
       assert.equal(input.minutes,60);
       assert.equal(input.goal,'muscle');
       assert.equal(input.emphasis.frequency,'daily');
-      assert.deepEqual(input.emphasis.requested,['biceps','triceps','forearms']);
+      assert.deepEqual(input.emphasis.requested,['biceps','triceps','forearms',...(abs?['abs']:[])]);
     }
     calls++;
     assert.equal(input.week.days,6);
     assert.equal(input.venue,'home');
-    return {name:'Treino',summary:'Teste',exercises:input.exercises.slice(0,3).map(({id})=>({exerciseId:id,sets:3,reps:8,restSec:90}))};
+    assert.equal(input.cycleWeeks,6);
+    assert.deepEqual(input.schedule.map(day=>day.block),['A','B','C','A','B','C']);
+    return {blocks:['A','B','C'].map((block,i)=>({block,exercises:[
+      {exerciseId:['home-goblet-squat','home-sumo-squat','home-goblet-squat'][i],reps:6+i*3},
+      {exerciseId:['home-ez-curl','home-hammer-curl','home-dumbbell-curl'][i],reps:10},
+      {exerciseId:'invalid-id',reps:50},
+    ]}))};
   }
 }});
 const inventory = [
@@ -153,6 +158,9 @@ try{
   }
   if(preset){
     await page.getByRole('button',{name:'Usar modelo',exact:true}).click();
+    if(abs)await page.locator('.muscle-picks input[value=abs]').check();
+    await page.locator('.cycle-preview').waitFor();
+    assert.equal(await page.locator('.cycle-preview li').count(),6);
     assert.equal(await page.locator('#cardio-budget').inputValue(),'after');
     assert.match(await page.locator('.budget-line').innerText(),/90 min/);
   }
@@ -166,9 +174,28 @@ try{
       assert.equal(await row.locator('td').last().textContent(),'6/6');
     }
     assert(!/dumbbell|chin-up|v\. 2/i.test(await page.locator('.coach-proposal').innerText()));
+    console.log('Daily estimates', (await page.locator('.coach-proposal').innerText()).split('\n').filter(line=>line.includes('min de musculação')));
+    const volumes=await page.locator('.coach-proposal .dose-total').allTextContents();
+    const [heavy,medium,easy]=volumes.map(n=>parseInt(n,10));
+    assert(heavy>medium&&medium>easy,JSON.stringify(volumes));
+    assert.equal(await page.locator('.dose-alert').count(),1);
+    if(abs){
+      assert.equal(await page.locator('[data-muscle=abs] td').first().textContent(),'12');
+      assert.equal(await page.getByText('Prancha lateral',{exact:true}).count(),2);
+      assert.equal(await page.locator('[data-muscle=calves] td').first().textContent(),'10');
+      assert.match(await page.locator('.coach-proposal').innerText(),/15 s por lado/);
+    }
+    await page.locator('.load-choices').first().locator('summary').click();
+    assert.match(await page.locator('.load-choices[open]').innerText(),/Por lado/);
+    for(const width of [320,390,1024,1920]){
+      await page.setViewportSize({width,height:940});
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'preview overflow at '+width);
+    }
+    await page.setViewportSize({width:390,height:844});
     if(artifacts){
       await page.setViewportSize({width:1440,height:1024});
       await page.waitForTimeout(400);
+      await page.locator('.cycle-preview').screenshot({path:join(artifacts,'cycle.png')});
       await page.locator('.weekly-volume').screenshot({path:join(artifacts,'weekly-volume.png')});
       await page.setViewportSize({width:390,height:844});
     }
@@ -177,7 +204,7 @@ try{
   const stable=preset||!extras||(process.env.FORJA_FREQUENCY||'daily')==='daily';
   await until(async()=>(await rows(page,'weekPlan')).filter(d=>d.routineId).length===6,'missing scheduled days');
   const routines=await rows(page,'routines');
-  assert.equal(calls,stable?3:6);
+  assert.equal(calls,1);
   assert.equal((await rows(page,'settings')).find(r=>r.id==='app').cycleWeeks,6);
   const days=(await rows(page,'weekPlan')).filter(d=>d.routineId);
   assert.deepEqual(days.map(d=>d.weekday).sort(),[1,2,3,4,5,6]);
@@ -186,6 +213,8 @@ try{
     for(const d of [1,2,3])assert.equal(days.find(r=>r.weekday===d).routineId,days.find(r=>r.weekday===d+3).routineId);
   }
   if(preset){
+    assert.equal((await rows(page,'settings')).find(r=>r.id==='app').cycleRoutineIds.length,3);
+    assert.deepEqual(routines.map(r=>r.trainingPhase).sort(),[0,1,2]);
     const catalog=await rows(page,'exercises');
     const moves=catalog.filter(e=>routines.some(r=>r.exercises.some(s=>s.exerciseId===e.id)));
     for(const r of routines){
@@ -196,6 +225,10 @@ try{
       assert.equal(r.exercises.at(-1).exerciseId,'coach-walk');
       for(const g of ['biceps','triceps','forearms'])
         assert.equal(sets.filter(s=>moves.find(e=>e.id===s.exerciseId).primaryMuscle===g).reduce((n,e)=>n+e.sets,0),2);
+    }
+    if(abs){
+      assert.equal(routines.find(r=>r.trainingPhase===1).exercises.find(e=>e.exerciseId==='home-plank')?.targetSec,30);
+      assert.equal(routines.find(r=>r.trainingPhase===2).exercises.find(e=>e.exerciseId==='home-side-plank')?.targetSec,30);
     }
     if(artifacts)await writeFile(join(artifacts,'home-abc.json'),JSON.stringify({
       _meta:{app:'forja',kind:'plan',version:2,exportedAt:new Date().toISOString()},routines,
@@ -214,7 +247,7 @@ try{
     }
     console.log('All five direct targets in six saved workouts with unique IDs: OK');
   }
-  console.log('Home week:',routines.map(r=>[r.name,r.exercises.reduce((n,e)=>n+e.sets,0)]));
+  console.log('Strength week:',routines.map(r=>[r.name,r.exercises.filter(e=>!e.exerciseId.startsWith('coach-')).reduce((n,e)=>n+e.sets,0)]));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.goto(origin+'/');
   await page.locator('.forge-stamp').waitFor();
@@ -286,6 +319,41 @@ try{
   await page.goto(origin+'/');
   await page.locator('.journal-session').waitFor();
   assert(await switcher.isDisabled());
+  if(preset&&abs){
+    const heavy=routines.find(r=>r.trainingPhase===0);
+    const first=heavy.exercises[0];
+    assert.equal(first.exerciseId,'home-goblet-squat');
+    // Only the temporary test profile is used. Shift the cycle start rather than
+    // touching the operating system clock. The original plan stays unchanged.
+    for(const week of [2,6,7]){
+      await page.evaluate(({week,first,heavy})=>new Promise((resolve,reject)=>{
+        localStorage.removeItem('forja-session');
+        const req=indexedDB.open('forja');
+        req.onsuccess=()=>{
+          const db=req.result;
+          const tx=db.transaction(['settings','workouts'],'readwrite');
+          const date=days=>{const d=new Date();d.setDate(d.getDate()-days);
+            return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
+          const app=tx.objectStore('settings').get('app');
+          app.onsuccess=()=>tx.objectStore('settings').put({...app.result,cycleStart:date(7*(week-1))});
+          const set={done:true,weightKg:10,reps:8,effort:{rir:3}};
+          tx.objectStore('workouts').put({id:'fixture',dateISO:date(1),createdAt:Date.now()-86400000,routineId:heavy.id,
+            entries:[{exerciseId:first.exerciseId,target:{weightKg:10,reps:'8',sets:2,policy:'double'},sets:[set,set]}]});
+          tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error);
+        };
+      }),{week,first,heavy});
+      await page.goto(origin+'/treino?routineId='+encodeURIComponent(heavy.id));
+      await page.locator('.tg-set-row').first().waitFor();
+      const actual=await page.evaluate(()=>JSON.parse(localStorage.getItem('forja-session')).state.active.exercises);
+      assert.equal(actual[0].sets.length,week===6?1:2);
+      assert.equal(actual[0].target.weightKg,week===6?8:12);
+      assert.equal(actual[0].target.recovery,week===6?true:undefined);
+      assert.equal(actual.at(-1).target.sec,1800);
+      assert.equal((await rows(page,'routines')).find(r=>r.id===heavy.id).exercises[0].sets,2);
+      assert.equal((await rows(page,'workouts')).length,1);
+    }
+    console.log('Guided cycle progression, temporary recovery and restored dose: OK');
+  }
   assert.deepEqual(errors,[]);
   console.log('6 days, double progression, inventory, mobile, guided workout: OK');
 }catch(e){

@@ -191,6 +191,7 @@ export async function upsertRoutine(
 
     const routine: Routine = {
       id: data.id ?? uid('rot_'),
+      ...(data.trainingPhase===undefined?{}:{trainingPhase:data.trainingPhase}),
       name: data.name,
       categoryId: data.categoryId,
       note: data.note,

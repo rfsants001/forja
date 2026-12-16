@@ -44,8 +44,16 @@ export function WeeklyVolume({plans,catalog,english,daily,minimum,hypertrophy,co
     return {m,direct,indirect,fixed,coverage};
   });
   const below=totals.filter(t=>reference.includes(t.m)&&t.direct<10).map(t=>label(t.m));
+  // Display the raw columns separately. Half credit is a planning heuristic
+  // for the warning only, never a multiplier applied to logged training.
+  const high=totals.filter(t=>t.direct>=18||t.direct+t.indirect/2>=18);
+  const count=days.reduce((n,day)=>n+day.exercises.reduce((sum,e)=>sum+e.sets,0),0);
   return <section className="weekly-volume">
     <h3>{complete?(english?'Weekly sets':'Séries na semana'):(english?'Partial volume':'Volume parcial')}</h3>
+    <div className="dose-week">
+      <strong>{count} {english?'strength sets':'séries de musculação'}</strong>
+      <span>{days.map(p=>p.exercises.reduce((n,e)=>n+e.sets,0)).join(' · ')} {english?'by day':'por dia'}</span>
+    </div>
     <p className="hint">{english?'Primary and secondary work are shown separately. Do not add the two columns.':'Diretas contam o músculo principal. Indiretas mostram participação secundária. Não some as duas colunas.'}</p>
     <table>
       <thead><tr><th scope="col">{english?'Muscle':'Grupo'}</th><th scope="col">{english?'Direct':'Diretas'}</th><th scope="col">{english?'Indirect':'Indiretas'}</th><th scope="col">{english?'Days':'Dias'}</th></tr></thead>
@@ -54,6 +62,11 @@ export function WeeklyVolume({plans,catalog,english,daily,minimum,hypertrophy,co
           <th scope="row">{label(m)}</th><td>{direct}</td><td>{indirect}</td><td>{coverage}/{days.length}</td>
         </tr>)}</tbody>
     </table>
+    {high.length>0&&<details className="dose-alert">
+      <summary>{english?'Review recovery':'Atenção à recuperação'} · {high.map(t=>label(t.m)).join(', ')}</summary>
+      <p>{english?'Forja flags 18 direct sets or an equivalent estimate counting half of secondary work. This is a reminder, not an individual limit. If performance drops, reassess effort and volume.':
+        'O aviso aparece com 18 séries diretas ou uma estimativa equivalente contando metade do trabalho indireto. É um lembrete do Forja. Se o desempenho cair, reavalie esforço e volume.'}</p>
+    </details>}
     {daily.length>0&&<p className="hint">{english?'Highlighted days count sessions meeting the direct set minimum':'Nos grupos destacados, os dias contam apenas sessões com o mínimo de séries diretas'} · {minimum}</p>}
     {complete&&hypertrophy&&<>
       <p className="hint">{english?'About 10 weekly sets per group is a hypertrophy reference. Adjust for overlap and recovery.':'Cerca de 10 séries semanais por grupo é uma referência para hipertrofia. Considere também a sobreposição e sua recuperação.'} <a href="https://pubmed.ncbi.nlm.nih.gov/41843416/" target="_blank" rel="noreferrer">ACSM 2026</a></p>

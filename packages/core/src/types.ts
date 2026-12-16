@@ -101,6 +101,8 @@ export interface RoutineExercise {
 
 /** Rotina nomeada (um "treino") dentro de uma categoria. */
 export interface Routine {
+  /** Position in a repeated hypertrophy rotation. Absent on ordinary routines. */
+  trainingPhase?: 0 | 1 | 2;
   id: string;
   name: string;
   categoryId: string;
@@ -180,6 +182,8 @@ export interface Prescription {
 
 /** Snapshot do target que valia quando o exercício foi logado. */
 export interface TargetSnapshot {
+  /** A temporary recovery target must never set the baseline of a later block. */
+  recovery?: true;
   sets: number;
   reps?: string;
   sec?: number;
@@ -278,6 +282,7 @@ export interface Settings {
   hideIntro?: boolean;
   cycleStart?: string;
   cycleWeeks?: number;
+  cycleRoutineIds?: string[];
 }
 
 /** Estado derivado de streak (nunca persistido como contador — calculado do histórico). */
