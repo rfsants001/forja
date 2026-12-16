@@ -89,14 +89,29 @@ try{
     }
   }),inventory.map(item=>item.id==='dumbbells'?{...item,unitWeightKg:2}:item));
   await page.goto(origin+'/perfil/assistente');
+  const extras=process.env.FORJA_TEST_EXTRAS==='1';
+  await page.locator('label:has(input[value=reference])').click();
+  await page.locator('button[aria-labelledby], #montar-treino button').first().waitFor();
+  await page.getByRole('button',{name:'Segunda',exact:true}).click();
+  assert.equal(await page.locator('.coach-day-card').count(),0);
+  await page.getByText('Personalizar cada dia',{exact:true}).click();
+  await page.locator('.coach-day-card').first().waitFor();
   await page.locator('label:has(input[value=split])').click();
   const choose=(id,value)=>page.locator('select[aria-labelledby=coach-'+id+'-label]').selectOption(value);
   await choose('split','full-body');
+  assert.equal(await page.locator('.coach-split-preview').count(),0);
   await choose('goal','muscle');
   await page.locator('.forge-options select').first().selectOption('6');
   await choose('level','advanced');
   await page.locator('input[aria-labelledby=coach-duration-label]').fill('75');
   await page.getByRole('button',{name:'Sábado',exact:true}).click();
+  let custom;
+  if(extras){
+    await page.getByText('Braços todo dia',{exact:true}).click();
+    await page.getByText('Cardio todo dia',{exact:true}).click();
+    await page.locator('.coach-cardio-fields input').fill('10');
+    custom=(await page.locator('fieldset.forge-options select').selectOption({index:1}))[0];
+  }
   await page.locator('#montar-treino form .self-host-actions button').last().click();
   await page.locator('.coach-proposal .self-host-actions button').last().click();
   await waitRows(page,'routines',6);
@@ -105,7 +120,8 @@ try{
   assert.equal((await rows(page,'settings')).find(r=>r.id==='app').cycleWeeks,6);
   const days=(await rows(page,'weekPlan')).filter(d=>d.routineId);
   assert.deepEqual(days.map(d=>d.weekday).sort(),[1,2,3,4,5,6]);
-  assert(routines.every(r=>r.exercises.length===8&&r.exercises.some(e=>e.progression==='double'&&e.homeLoad)));
+  if(extras)assert(routines.every(r=>r.exercises.some(e=>e.exerciseId===custom)&&r.exercises.some(e=>e.targetSec===600)));
+  else assert(routines.every(r=>r.exercises.length===8&&r.exercises.some(e=>e.progression==='double'&&e.homeLoad)));
   console.log('Home week:',routines.map(r=>[r.name,r.exercises.reduce((n,e)=>n+e.sets,0)]));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.goto(origin+'/');

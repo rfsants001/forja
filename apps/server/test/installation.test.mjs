@@ -128,6 +128,7 @@ test('pair, retry an offline workout, handle concurrent edits and deletes, and r
   assert.equal((await mobile(prefix+'/sync/summary')).status,403);
   assert.equal((await mobile('/coach/providers')).status,403);
   const grant='/devices/'+linked.device.id+'/access';
+  assert.equal((await mobile('/coach/engines/direct','POST',{})).status,403);
   const rights={profiles:['main',profile.id],daily:3};
   assert.equal((await mobile(grant,'POST',rights)).status,403);
   assert.equal((await desktop(grant,'POST',rights)).ok,true);
@@ -163,6 +164,7 @@ test('pair, retry an offline workout, handle concurrent edits and deletes, and r
     mutation('routines', 'rot', routine, deleted.changes[0].version),
   ]))).status, 'conflict');
 
+  assert.equal((await mobile('/coach/engines/direct','POST',{})).status,403);
   const providers = await mobile('/coach/providers');
   assert.deepEqual(providers.models, ['fixture:1']);
   assert.equal((await mobile('/coach/test', 'POST', { model: 'fixture:1' })).ok, true);

@@ -105,6 +105,11 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
   const [reference, setReference] = useState<CoachReference>();
   const [dayItems, setDayItems] = useState<CoachReference[]>([]);
   const [readingReference, setReadingReference] = useState(false);
+  const [manualDays,setManualDays]=useState(false);
+  const [dailyArms,setDailyArms]=useState(false);
+  const [dailyCardio,setDailyCardio]=useState(false);
+  const [customId,setCustomId]=useState('');
+  const automaticFull=focus==='full'&&!manualDays;
   const [sourceDays, setSourceDays] = useState<Partial<Record<Weekday, { key: string; role?: DayRole }>>>({});
 
   // Single-day generate result
@@ -238,6 +243,10 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
 
   const forSource = WEEKDAY_ORDER.flatMap((weekday) => {
     const choice = sourceDays[weekday];
+    if(choice&&automaticFull){
+      const index=WEEKDAY_ORDER.filter(d=>sourceDays[d]).indexOf(weekday);
+      return [{weekday,role:'full' as DayRole,label:t('coach.role.full'),reference:dayItems[index%dayItems.length]??reference}];
+    }
     const day = choice?.key === 'new' ? (dayItems.length ? undefined : reference) : dayItems.find(({ key }) => key === choice?.key);
     if (!choice?.role || (choice.key !== 'new' && !day)) return [];
     return [{ weekday, role: choice.role, label: day?.label ?? t('coach.role.' + choice.role) + ' · ' + t('wd.full.' + weekday),
@@ -245,7 +254,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
   });
   const multiMode = mode === 'reference' && (dayItems.length > 0 || Object.values(sourceDays).some(Boolean));
   const sourceWeekdays = new Set(WEEKDAY_ORDER.filter((day) => sourceDays[day]));
-  const allSourceRowsComplete = Object.values(sourceDays).every((choice) => !choice || choice.role);
+  const allSourceRowsComplete = automaticFull || Object.values(sourceDays).every((choice) => !choice || choice.role);
   const splitHasCardio = split === 'upper-lower-cardio';
   const usesDedicatedCardio = mode === 'split' ? splitHasCardio : forSource.some(({ role }) => role === 'cardio');
   const validMinutes = Number.isInteger(minutes) && minutes >= 15 && minutes <= 90;
@@ -274,7 +283,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
   }
 
   async function generateWeek(week: { weekday: Weekday; role: DayRole; reference?: CoachReference }[]) {
-    if (request.current || !week.length || !validMinutes || (usesDedicatedCardio && !validCardioMinutes)
+    if (request.current || !week.length || !validMinutes || ((usesDedicatedCardio||dailyCardio) && (!validCardioMinutes||!cardio.length))
       || (!model && week.some(({ role }) => role !== 'cardio'))) return;
     resetPreview();
     resetMultiPreview();
@@ -282,6 +291,15 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
     request.current = controller;
     setBusy(true);
     const labeled = labelWeek(week);
+    const custom=eligibleFull.find(e=>e.id===customId);
+    const arms=eligibleFull.filter(e=>['biceps','triceps'].includes(e.primaryMuscle));
+    const reserved=(dailyArms?3:0)+(customId?3:0)+(dailyCardio?cardioMinutes:0);
+    if((dailyArms&&!arms.length)||(customId&&!custom)||minutes-reserved<15){
+      request.current=null;setBusy(false);
+      setError(minutes-reserved<15?(english?'Increase duration for extras.':'Aumente a duração para incluir os extras.'):(english?'Extra unavailable with this equipment.':'Extra indisponível com estes equipamentos.'));
+      return;
+    }
+    let strengthDay=0;
     const entries: PlanDayEntry[] = labeled.map(({ weekday, label }) => ({ weekday, label }));
     const previousByRole = new Map<DayRole, CoachPlanResult[]>();
     setPlanDays([...entries]);
@@ -304,19 +322,32 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
             const candidates = planCandidates(available, restrictEquipment ? names : [], source?.exercises.map(({ name }) => name) ?? [], retained, venue === 'home');
             if (candidates.length < exerciseCount) throw new SyncError('PLAN_EXERCISE_COUNT_UNAVAILABLE');
             draft = await post<CoachPlanResult>('/coach/plans', {
-              model, provider, goal, focus, minutes, venue, trainingLevel, lang: english ? 'en' : 'pt', exercises: candidates,
+              model, provider, goal, focus, minutes:minutes-reserved, venue, trainingLevel, lang: english ? 'en' : 'pt', exercises: candidates,
               week: { role, variant, days:labeled.filter(day=>day.role===role).length, recovery:light||checkIn==='tired'?'light':'normal', previous: previous.map(({ exercises }) => ({ exercises })) },
               reference: source && { kind: source.kind, exercises: source.exercises },
               inventory: restrictEquipment ? inventory.slice(0, 100).map(({ name, quantity, unitWeightKg }) => ({
                 name: name.trim().slice(0, 80), quantity, unitWeightKg,
               })) : undefined,
-              ...(weightLoss ? { weightGoal: { currentKg, targetKg }, includeCardio: !usesDedicatedCardio,
-                cardioCandidates: usesDedicatedCardio ? undefined : cardio.map(({ id, name }) => ({ id, name })) } : {}),
+              ...(weightLoss ? { weightGoal: { currentKg, targetKg }, includeCardio: !usesDedicatedCardio&&!dailyCardio,
+                cardioCandidates: usesDedicatedCardio||dailyCardio ? undefined : cardio.map(({ id, name }) => ({ id, name })) } : {}),
             }, controller.signal);
           }
           if (role !== 'cardio') {
             const previous = previousByRole.get(role) ?? [];
             previousByRole.set(role, [...previous, draft]);
+            const target=strengthDay%2?'triceps':'biceps';
+            const pool=arms.filter(e=>e.primaryMuscle===target);
+            const choices=pool.length?pool:arms;
+            const arm=dailyArms?choices[Math.floor(strengthDay/2)%choices.length]:undefined;
+            strengthDay++;
+            const combined=[...draft.exercises];
+            for(const extra of [arm,custom]){
+              if(extra&&!combined.some(e=>e.exerciseId===extra.id))
+                combined.push({exerciseId:extra.id,sets:1,reps:10,restSec:60});
+            }
+            draft={...draft,exercises:combined,
+              estimatedMinutes:(draft.estimatedMinutes??minutes-reserved)+3*(combined.length-draft.exercises.length)+(dailyCardio?cardioMinutes:0),
+              cardio:dailyCardio?{exerciseId:selectedCardioId,seconds:cardioMinutes*60}:draft.cardio};
           }
           if (!controller.signal.aborted) entries[index] = { weekday, label, result: { ...draft, name: label } };
         } catch (failure) {
@@ -418,7 +449,17 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
     resetMultiPreview();
   }
 
-  const cardioControls = usesDedicatedCardio && (
+  const weeklyExtras = (multiMode||mode==='split')&&(<fieldset className="forge-options" disabled={busy}>
+              <legend>{english?'Strength day extras':'Extras nos dias de musculação'}</legend>
+              <label><input type="checkbox" checked={dailyArms} onChange={e=>{setDailyArms(e.target.checked);resetMultiPreview()}}/> {english?'Arms every day':'Braços todo dia'}</label>
+              <label><input type="checkbox" checked={dailyCardio} onChange={e=>{setDailyCardio(e.target.checked);resetMultiPreview()}}/> {english?'Cardio every day':'Cardio todo dia'}</label>
+              <label>{english?'Custom exercise':'Exercício personalizado'}<select value={customId} onChange={e=>{setCustomId(e.target.value);resetMultiPreview()}}>
+                <option value="">{english?'None':'Nenhum'}</option>
+                {eligibleFull.map(ex=><option key={ex.id} value={ex.id}>{ex.name}</option>)}
+              </select></label>
+              <p className="hint">{english?'One additional set per missing exercise. Arms alternate biceps and triceps. Review recovery before saving.':'Uma série extra por exercício ausente. Braços alterna bíceps e tríceps. Confira a recuperação antes de salvar.'}</p>
+            </fieldset>);
+  const cardioControls = (multiMode||mode==='split')&&(usesDedicatedCardio||dailyCardio) && (
               <div className="coach-plan-fields coach-cardio-fields">
                 <label>
                   {t('coach.cardioMinutes')}
@@ -489,7 +530,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
               </select>
               <span className="hint" id="coach-level-help">{t('coach.levelHelp')}</span>
             </label>
-            {mode === 'reference' && !multiMode && (
+            {mode === 'reference' && (
               <label><span id="coach-focus-label">{t('coach.focus')}</span><select aria-labelledby="coach-focus-label" value={focus}
                 onChange={(event) => { setFocus(event.target.value as PlanFocus); resetPreview(); resetMultiPreview(); }}>
                 {(['full', 'upper', 'lower'] as const).map((value) => <option key={value} value={value}>{t('coach.focus.' + value)}</option>)}
@@ -555,7 +596,8 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
               reference={reference} onReading={setReadingReference}
               onChange={(value) => { setReference(value); resetPreview(); resetMultiPreview(); }}
               onItems={onFileItems} />
-            {sourceWeekdays.size > 0 && <fieldset className="coach-plan-inputs coach-schedule-card" disabled={busy}>
+            {sourceWeekdays.size>0&&focus==='full'&&<label className="hint"><input type="checkbox" checked={manualDays} onChange={e=>{setManualDays(e.target.checked);resetMultiPreview()}}/> {english?'Customize each day':'Personalizar cada dia'}</label>}
+            {sourceWeekdays.size > 0 && !automaticFull && <fieldset className="coach-plan-inputs coach-schedule-card" disabled={busy}>
               <legend className="sr-only">{t('coach.sourceSchedule')}</legend>
               <div className="coach-schedule-heading"><div><span className="coach-step">02</span>
                 <h3>{t('coach.configureDays')}</h3></div></div>
@@ -592,6 +634,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
               </div>
               {!allSourceRowsComplete && <p className="hint" role="status">{t('coach.completeDayTypes')}</p>}
             </fieldset>}
+            {weeklyExtras}
             {cardioControls}
             {!multiMode && <details>
               <summary>{t('coach.planInput', [options.length])}</summary>
@@ -608,7 +651,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
               </button>}
               {multiMode && (
                 <button className="btn" type="button"
-                  disabled={busy || readingReference || !validMinutes || !allSourceRowsComplete || (usesDedicatedCardio && !validCardioMinutes) || !forSource.length || (!model && forSource.some(({ role }) => role !== 'cardio'))}
+                  disabled={busy || readingReference || !validMinutes || !allSourceRowsComplete || ((usesDedicatedCardio||dailyCardio) && (!validCardioMinutes||!cardio.length)) || !forSource.length || (!model && forSource.some(({ role }) => role !== 'cardio'))}
                   onClick={() => void generateWeek(forSource)}>
                   {t('coach.generateSplit')}
                 </button>
@@ -640,16 +683,17 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
               <WeekdayPicker labelledBy="coach-split-days-title" selected={trainingDays} onToggle={toggleDay} />
               {trainingDays.size === 0 && <p className="coach-schedule-empty" role="status">{t('coach.selectOneDay')}</p>}
             </div>
-            <ol className="self-host-list coach-split-preview" aria-label={t('coach.weekPreview')}>
+            {split!=='full-body'&&<ol className="self-host-list coach-split-preview" aria-label={t('coach.weekPreview')}>
               {splitPreview.map(({ weekday, label }) => <li key={weekday}>
                 <span>{t('wd.full.' + weekday)}</span><strong>{label}</strong>
               </li>)}
-            </ol>
+            </ol>}
             <p className="hint">{t('coach.weekVariationHelp')}</p>
+            {weeklyExtras}
             {cardioControls}
             <div className="self-host-actions">
               <button className="btn" type="button"
-                disabled={!model || busy || !validMinutes || (usesDedicatedCardio && !validCardioMinutes) || trainingDays.size === 0}
+                disabled={!model || busy || !validMinutes || ((usesDedicatedCardio||dailyCardio) && (!validCardioMinutes||!cardio.length)) || trainingDays.size === 0}
                 onClick={() => void generateSplit()}>
                 {t('coach.generateSplit')}
               </button>

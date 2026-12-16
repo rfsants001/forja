@@ -1,3 +1,4 @@
+import { compatibleProvider } from './providers/compatible.mjs';
 import { createCoach } from './coach.mjs';
 import { claudeFromEnv, codexFromEnv, compatibleFromEnv, resolveProvider } from './providers/index.mjs';
 import { ollamaProvider } from './providers/ollama.mjs';
@@ -30,7 +31,26 @@ export function createCoachEngines(store, { env = {}, ollama, coachProvider } = 
   let login;
   let running = false;
 
+  let direct;
+  async function connect(input,authorize){
+    assert(!running,'PROVIDER_BUSY',429);
+    if(!input){direct=undefined;return {ok:true}}
+    const {service,model,key}=input;
+    assert(['openai','anthropic'].includes(service)&&typeof key==='string'&&/^[!-~]{12,512}$/.test(key)
+      &&typeof model==='string'&&/^[a-zA-Z0-9._:-]{1,150}$/.test(model));
+    assert(service==='anthropic'?key.startsWith('sk-ant-'):key.startsWith('sk-')&&!key.startsWith('sk-ant-'));
+    const endpoint=service==='openai'?'https://api.openai.com/v1/':'https://api.anthropic.com/v1/';
+    const coach=createCoach(compatibleProvider({endpoint,model,key}));
+    running=true;
+    try{
+      await coach.test({model});
+      authorize();
+      direct={coach,service,model};
+      return {ok:true};
+    }finally{running=false}
+  }
   function selection() {
+    if(direct)return {id:'compatible',model:direct.model,service:direct.service};
     const raw = store.get('SELECT value FROM config WHERE key=?', preferenceKey)?.value;
     return raw ? JSON.parse(raw) : { id: configured.id, model: '' };
   }
@@ -41,10 +61,12 @@ export function createCoachEngines(store, { env = {}, ollama, coachProvider } = 
   async function list(canManage) {
     const active = selection();
     const providers = await Promise.all([...engines.values()].map((coach) => coach.providers()));
+    if(direct)providers.splice(providers.findIndex(p=>p.id==='compatible'),1,await direct.coach.providers());
     return { active, providers, canManage };
   }
 
   async function choose(body) {
+    assert(!direct,'ENGINE_CHANGED',409);
     const coach = engines.get(body.id);
     assert(coach, 'ENGINE_UNKNOWN', 400);
     const provider = await coach.providers();
@@ -102,7 +124,7 @@ export function createCoachEngines(store, { env = {}, ollama, coachProvider } = 
 
   async function providers() {
     const active = selection();
-    return { ...await engines.get(active.id).providers(), selectedModel: active.model };
+    return { ...await (direct?.coach??engines.get(active.id)).providers(), selectedModel: active.model };
   }
 
   async function run(kind, body, signal) {
@@ -110,9 +132,9 @@ export function createCoachEngines(store, { env = {}, ollama, coachProvider } = 
     assert(!body.provider || body.provider === active.id, 'ENGINE_CHANGED', 409);
     assert(!running, 'PROVIDER_BUSY', 429);
     running = true;
-    try { return await engines.get(active.id)[kind](body, signal); }
+    try { return await (direct?.coach??engines.get(active.id))[kind](body, signal); }
     finally { running = false; }
   }
 
-  return { list, choose, providers, run, loginStatus, startLogin, cancelLogin };
+  return { connect, list, choose, providers, run, loginStatus, startLogin, cancelLogin };
 }

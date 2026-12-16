@@ -105,6 +105,13 @@ export function createForjaServer(options = {}) {
       if(!canManage)assert(access(device).daily>0,'AI_PERMISSION_REQUIRED',403);
       if (path === '/coach/engines' && method === 'GET') return json(response, await coach.list(canManage));
       if (path === '/coach/providers' && method === 'GET') return json(response, await coach.providers());
+      if(path==='/coach/engines/direct'&&['POST','DELETE'].includes(method)){
+        const authorize=()=>assert(local||devices.who(request).owner,'OWNER_REQUIRED',403);
+        authorize();
+        const input=method==='POST'?await body():null;
+        authorize();
+        return json(response,await coach.connect(input,authorize));
+      }
       if (path === '/coach/engines/selection' && method === 'POST') {
         assert(canManage, 'OWNER_REQUIRED', 403);
         const selection=await body();

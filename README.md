@@ -53,6 +53,14 @@ Use **Hoje → Criar perfil** ou **Perfil → Perfis de treino**. O perfil inici
 - Se um treino estiver aberto em outro perfil, use **Retomar treino**. Ao importar um backup, confira a origem, o destino e as chaves que serão sobrescritas. Arquivos antigos sem identificação exigem confirmação. Os identificadores ajudam a conferir a origem, mas não comprovam autenticidade.
 - Para distribuir uma compilação assinada, use o SignTool com um certificado de assinatura de código válido. Execute `scripts/sign-windows.ps1 -Stage App -Thumbprint <identificador>` no Windows sobre o pacote gerado, gere o instalador com `node scripts/windows-installer.mjs` e execute o mesmo script com `-Stage Installer`. A distribuição local sem certificado fica sem assinatura.
 
+## Planejamento semanal e acesso à IA no Windows 0.2.3
+
+Em **Criar com IA**, selecione **Corpo inteiro** e marque os dias. Use **Personalizar cada dia** para definir divisões manualmente. Em semanas com várias referências, a configuração automática distribui as referências em ordem.
+
+Nos dias de musculação você pode combinar braços, cardio e um exercício personalizado do catálogo compatível. O tempo reservado para os extras reduz o tempo do bloco principal. O planejador alterna bíceps e tríceps quando ambos estão disponíveis e evita repetir o mesmo ID. Confira a recuperação antes de salvar.
+
+Em **Conexões de IA → API direta**, o proprietário pode informar a própria chave e o ID do modelo OpenAI ou Claude. A conexão usa uma chamada de teste potencialmente cobrada, permanece na memória do servidor e substitui temporariamente o provedor anterior. Desconecte para voltar. A API tem cobrança própria e não utiliza os créditos de uma assinatura do aplicativo. Os fluxos por assinatura continuam dependendo das ferramentas oficiais. Consulte as permissões dos aparelhos antes de conectar.
+
 ## Training profiles
 
 Open **Today → New profile** or **Profile → Training profiles**. The first profile keeps the original database. Create a separate home or gym profile and switch from Today when no workout is active. Backups and sync apply to the selected profile. On a paired device use **Find synced profiles**, then enable sync for the added profile. Owners must explicitly grant read/write access per profile and set the device's daily AI quota under Devices. This applies to previously paired devices too.

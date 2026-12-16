@@ -11,7 +11,7 @@ interface Provider {
   id: EngineId; available: boolean; models: string[]; reason?: string;
 }
 interface Engines {
-  active: { id: EngineId; model: string };
+  active: { service?:string; id: EngineId; model: string };
   providers: Provider[];
   canManage: boolean;
 }
@@ -102,7 +102,32 @@ export function ConexoesIA() {
       {error && <p className="feedback error" role="alert">{error}</p>}
       {notice && <p className="feedback" role="status">{notice}</p>}
       {engines && !manage && <p className="hint">{t('engines.ownerOnly')}</p>}
-      <div className="engine-grid">
+      {manage&&<section className="card engine-card">
+        <h2>API direta · sem CLI</h2>
+        <p className="hint">OpenAI ou Claude via API, com cobrança separada da assinatura. A chave fica na memória do servidor até desconectar ou reiniciar. Dispositivos autorizados para IA poderão usar essa conexão.</p>
+        {engines?.active.service?<div>
+          <p>{engines.active.service} · {engines.active.model}</p>
+          <button className="btn ghost" disabled={busy} onClick={()=>void run(async()=>{
+            await api('/coach/engines/direct',{method:'DELETE'});await refresh();
+          })}>Desconectar e voltar ao provedor anterior</button>
+        </div>:<form className="coach-plan-fields" autoComplete="off" onSubmit={event=>{
+          event.preventDefault();
+          if(!confirm('Enviar uma solicitação de teste à API e ativar a conexão para os dispositivos autorizados? Pode haver cobrança.'))return;
+          const form=event.currentTarget;
+          const data=new FormData(form);
+          form.reset();
+          void run(async()=>{
+            await post('/coach/engines/direct',{service:data.get('service'),key:String(data.get('secret')).trim(),model:String(data.get('model')).trim()});
+            await refresh();
+          });
+        }}>
+          <label>Serviço<select name="service"><option value="openai">OpenAI API</option><option value="anthropic">Claude API</option></select></label>
+          <label>ID do modelo<input name="model" required maxLength={150} placeholder="ID fornecido pelo serviço"/></label>
+          <label>Chave da API<input type="password" autoComplete="off" name="secret" required maxLength={512}/></label>
+          <button className="btn" disabled={busy}>Testar e conectar</button>
+        </form>}
+      </section>}
+      {!engines?.active.service&&<div className="engine-grid">
         <section className="card engine-card">
           <div className="engine-heading"><h2>Ollama</h2>{ollamaActive && <span>{t('engines.inUse')}</span>}</div>
           <p>{t('engines.ollamaPurpose')}</p>
@@ -202,7 +227,7 @@ export function ConexoesIA() {
           <a className="engine-policy" href="https://code.claude.com/docs/en/legal-and-compliance#authentication-and-credential-use"
             target="_blank" rel="noreferrer">{t('engines.claudePolicy')} <ExternalLink size={14} aria-hidden /></a>
         </section>
-      </div>
+      </div>}
     </div>
   );
 }
