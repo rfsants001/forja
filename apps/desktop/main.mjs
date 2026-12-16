@@ -9,7 +9,7 @@ const origin='http://127.0.0.1:35577';
 let server;
 let main;
 function openWindow() {
-  main=new BrowserWindow({width:1320,height:900,minWidth:360,minHeight:550,
+  main=new BrowserWindow({icon:join(app.getAppPath(),'forja.ico'),width:1320,height:900,minWidth:360,minHeight:550,
     backgroundColor:'#141412',autoHideMenuBar:true,
     webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
   const external=url=>{
@@ -31,6 +31,7 @@ function openWindow() {
   main.on('closed',()=>{main=undefined});
   return main.loadURL(origin);
 }
+if(process.platform==='win32')app.setAppUserModelId('org.forja.treino');
 if(!app.requestSingleInstanceLock())app.quit();
 else {
   app.on('second-instance',()=>{main?.restore();main?.focus()});

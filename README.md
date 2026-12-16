@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rfsants001/forja/releases"><img src="assets/brand/download-windows.svg" width="360" alt="Baixar Forja para Windows 10 ou 11, x64" /></a>
+  <a href="https://github.com/rfsants001/forja/releases/download/v0.2.2/Forja-Windows-x64.exe"><img src="assets/brand/download-windows.svg" width="360" alt="Baixar Forja para Windows 10 ou 11, x64" /></a>
   <br />
-  <strong>v0.2.1 · Windows x64</strong> · Instalador público pendente · Compilação local sem assinatura digital
+  <strong>v0.2.2 · Windows x64</strong> · Instalador sem assinatura digital
   <br />
   <a href="#windows-x64">Como instalar</a> · <a href="#screenshots">Ver telas</a> · <a href="#run-locally">Rodar a versão web</a>
 </p>
@@ -29,7 +29,7 @@
 
 ## Windows 10 e 11 x64
 
-O botão abre os lançamentos do GitHub. Enquanto o instalador não estiver publicado, siga as instruções de compilação abaixo.
+[Baixar Forja para Windows x64](https://github.com/rfsants001/forja/releases/download/v0.2.2/Forja-Windows-x64.exe) · [Notas da versão e SHA-256](https://github.com/rfsants001/forja/releases/tag/v0.2.2)
 
 Execute **Forja-Windows-x64.exe** para instalar somente para o usuário atual. Abra **Forja** pelo menu Iniciar. Não é necessário instalar Node para executar o aplicativo empacotado. A versão de teste ainda não tem assinatura digital. Para remover o programa, use **Configurações → Aplicativos → Forja**. O desinstalador preserva seus dados de treino.
 
