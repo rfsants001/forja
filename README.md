@@ -57,7 +57,11 @@ Use **Hoje → Criar perfil** ou **Perfil → Perfis de treino**. O perfil inici
 
 Em **Criar com IA**, selecione **Corpo inteiro** e marque os dias. Use **Personalizar cada dia** para definir divisões manualmente. Em semanas com várias referências, a configuração automática distribui as referências em ordem.
 
-Nos dias de musculação você pode combinar braços, cardio e um exercício personalizado do catálogo compatível. O tempo reservado para os extras reduz o tempo do bloco principal. O planejador alterna bíceps e tríceps quando ambos estão disponíveis e evita repetir o mesmo ID. Confira a recuperação antes de salvar.
+Na versão 0.2.5, em **Extras nos dias de musculação**, marque bíceps, tríceps, antebraços, abdômen ou panturrilhas. Combine com cardio e um exercício personalizado. O tempo reservado para os extras reduz o tempo do bloco principal. Os dias exclusivos de cardio ficam fora da rotação.
+
+- **Todos os dias** cobre todos os grupos marcados em cada dia de musculação. Um exercício direto já presente conta para a meta. Se faltar um grupo, entra uma série de um exercício compatível.
+- **Alternado** prioriza um grupo por sessão, na ordem em que você marcou as opções. A divisão principal ainda pode trabalhar os outros grupos.
+- **Inteligente** é o padrão. A IA recebe os totais diretos e indiretos da semana em construção. Para escolher até uma série extra, o app dá peso dois às séries diretas e um às indiretas. Evita o complemento de um grupo com trabalho direto ou três séries indiretas no dia anterior ou na sessão atual. Com cansaço ou semana leve, suspende os complementos automáticos por grupo. Esses critérios são heurísticas de planejamento. Revise a proposta antes de salvar.
 
 Em **Conexões de IA → API direta**, o proprietário pode informar a própria chave e o ID do modelo OpenAI ou Claude. A conexão usa uma chamada de teste potencialmente cobrada, permanece na memória do servidor e substitui temporariamente o provedor anterior. Desconecte para voltar. A API tem cobrança própria e não utiliza os créditos de uma assinatura do aplicativo. Os fluxos por assinatura continuam dependendo das ferramentas oficiais. Consulte as permissões dos aparelhos antes de conectar.
 

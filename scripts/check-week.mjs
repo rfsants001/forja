@@ -12,6 +12,14 @@ const server=createForjaServer({directory,origin,desktopToken:'test-only',coachP
   async listModels(){return {models:['fixture'],available:true}},
   async generate(_,system,input){
     if(input.choices)return {index:input.choices.indexOf('Barras para montar halteres')};
+    if(process.env.FORJA_TEST_EXTRAS==='1'){
+      const mode=process.env.FORJA_FREQUENCY||'daily';
+      const muscles=['biceps','triceps','forearms','abs','calves'];
+      assert.equal(input.emphasis.frequency,mode);
+      if(mode==='alternate')assert.deepEqual(input.emphasis.requested,[muscles[calls%5]]);
+      if(mode==='smart')assert(input.emphasis.requested.length<=1);
+      if(calls)assert(input.emphasis.volume.some(m=>m.direct+m.indirect>0));
+    }
     calls++;
     assert.equal(input.week.days,6);
     assert.equal(input.venue,'home');
@@ -127,10 +135,13 @@ try{
   await page.getByRole('button',{name:'Sábado',exact:true}).click();
   let custom;
   if(extras){
-    await page.getByText('Braços todo dia',{exact:true}).click();
+    for(const group of ['biceps','triceps','forearms','abs','calves']){
+      await page.locator('.muscle-picks input[value='+group+']').check();
+    }
+    await page.locator('#extra-frequency').selectOption(process.env.FORJA_FREQUENCY||'daily');
     await page.getByText('Cardio todo dia',{exact:true}).click();
     await page.locator('.coach-cardio-fields input').fill('10');
-    custom=(await page.locator('fieldset.forge-options select').selectOption({index:1}))[0];
+    custom=(await page.locator('#custom-extra').selectOption({index:1}))[0];
   }
   await page.locator('#montar-treino form .self-host-actions button').last().click();
   await page.locator('.coach-proposal .self-host-actions button').last().click();
@@ -142,6 +153,16 @@ try{
   assert.deepEqual(days.map(d=>d.weekday).sort(),[1,2,3,4,5,6]);
   if(extras)assert(routines.every(r=>r.exercises.some(e=>e.exerciseId===custom)&&r.exercises.some(e=>e.targetSec===600)));
   else assert(routines.every(r=>r.exercises.length===8&&r.exercises.some(e=>e.progression==='double'&&e.homeLoad)));
+  if(extras&&(!process.env.FORJA_FREQUENCY||process.env.FORJA_FREQUENCY==='daily')){
+    const catalog=new Map((await rows(page,'exercises')).map(e=>[e.id,e.primaryMuscle]));
+    for(const routine of routines){
+      const ids=routine.exercises.map(e=>e.exerciseId);
+      assert.equal(new Set(ids).size,ids.length);
+      for(const group of ['biceps','triceps','forearms','abs','calves'])
+        assert(ids.some(id=>catalog.get(id)===group),routine.name+' missing '+group);
+    }
+    console.log('All five direct targets in six saved workouts with unique IDs: OK');
+  }
   console.log('Home week:',routines.map(r=>[r.name,r.exercises.reduce((n,e)=>n+e.sets,0)]));
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.goto(origin+'/');

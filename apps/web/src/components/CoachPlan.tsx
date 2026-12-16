@@ -1,3 +1,4 @@
+import { groups, exposure, targets, type Group, type Frequency } from '../lib/weekly-extras';
 import { currentProfile } from '../lib/training-profiles';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -106,7 +107,9 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
   const [dayItems, setDayItems] = useState<CoachReference[]>([]);
   const [readingReference, setReadingReference] = useState(false);
   const [manualDays,setManualDays]=useState(false);
-  const [dailyArms,setDailyArms]=useState(false);
+  const [selectedGroups,setGroups]=useState<Group[]>([]);
+  const [frequency,setFrequency]=useState<Frequency>('smart');
+  const groupLabel=(g:Group)=>({biceps:english?'Biceps':'Bíceps',triceps:english?'Triceps':'Tríceps',forearms:english?'Forearms':'Antebraços',abs:english?'Abs':'Abdômen',calves:english?'Calves':'Panturrilhas'})[g];
   const [dailyCardio,setDailyCardio]=useState(false);
   const [customId,setCustomId]=useState('');
   const automaticFull=focus==='full'&&!manualDays;
@@ -292,14 +295,18 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
     setBusy(true);
     const labeled = labelWeek(week);
     const custom=eligibleFull.find(e=>e.id===customId);
-    const arms=eligibleFull.filter(e=>['biceps','triceps'].includes(e.primaryMuscle));
-    const reserved=(dailyArms?3:0)+(customId?3:0)+(dailyCardio?cardioMinutes:0);
-    if((dailyArms&&!arms.length)||(customId&&!custom)||minutes-reserved<15){
+    const missing=selectedGroups.filter(group=>!eligibleFull.some(e=>e.primaryMuscle===group));
+    const reduced=light||checkIn==='tired';
+    const slots=frequency==='daily'?selectedGroups.length:frequency==='smart'&&reduced?0:Math.min(1,selectedGroups.length);
+    const fixed=(customId?3:0)+(dailyCardio?cardioMinutes:0);
+    if(week.some(d=>d.role!=='cardio')&&(missing.length||(customId&&!custom)||minutes-fixed-slots*3<15)){
       request.current=null;setBusy(false);
-      setError(minutes-reserved<15?(english?'Increase duration for extras.':'Aumente a duração para incluir os extras.'):(english?'Extra unavailable with this equipment.':'Extra indisponível com estes equipamentos.'));
+      setError(missing.length?(english?'No compatible exercise for ':'Sem exercício compatível para ')+missing.map(groupLabel).join(', '):
+        minutes-fixed-slots*3<15?(english?'Increase duration for extras.':'Aumente a duração para incluir os extras.'):(english?'Extra unavailable with this equipment.':'Extra indisponível com estes equipamentos.'));
       return;
     }
-    let strengthDay=0;
+    const history:CoachPlanResult['exercises'][]=[];
+    let lastDay=-1;
     const entries: PlanDayEntry[] = labeled.map(({ weekday, label }) => ({ weekday, label }));
     const previousByRole = new Map<DayRole, CoachPlanResult[]>();
     setPlanDays([...entries]);
@@ -309,11 +316,15 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
         setGeneratingDay({ current: index + 1, total: week.length });
         try {
           let draft: CoachPlanResult;
+          let requested:Group[]=[];
+          let reserved=0;
           if (role === 'cardio') {
             if (!cardio.some(({ id }) => id === selectedCardioId)) throw new Error('NO_CARDIO');
             draft = { name: label, summary: t('coach.splitCardioSummary', [cardioMinutes]), exercises: [],
               estimatedMinutes: cardioMinutes, cardio: { exerciseId: selectedCardioId, seconds: cardioMinutes * 60 } };
           } else {
+            requested=targets(selectedGroups,frequency,history.length,reduced,eligibleFull,history,lastDay>=0&&(weekday-lastDay+7)%7===1);
+            reserved=fixed+requested.length*3;
             const focus = ROLE_FOCUS[role];
             const available = eligiblePlanExercises(exercises ?? [], inventory, ['lower', 'legs'].includes(role) ? 'full' : focus, restrictEquipment, venue, trainingLevel)
               .filter((exercise) => matchesPlanRole(exercise, role));
@@ -323,6 +334,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
             if (candidates.length < exerciseCount) throw new SyncError('PLAN_EXERCISE_COUNT_UNAVAILABLE');
             draft = await post<CoachPlanResult>('/coach/plans', {
               model, provider, goal, focus, minutes:minutes-reserved, venue, trainingLevel, lang: english ? 'en' : 'pt', exercises: candidates,
+              emphasis:selectedGroups.length?{frequency,requested,volume:selectedGroups.map(group=>({group,...exposure(eligibleFull,history.flat(),group)}))}:undefined,
               week: { role, variant, days:labeled.filter(day=>day.role===role).length, recovery:light||checkIn==='tired'?'light':'normal', previous: previous.map(({ exercises }) => ({ exercises })) },
               reference: source && { kind: source.kind, exercises: source.exercises },
               inventory: restrictEquipment ? inventory.slice(0, 100).map(({ name, quantity, unitWeightKg }) => ({
@@ -335,17 +347,26 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
           if (role !== 'cardio') {
             const previous = previousByRole.get(role) ?? [];
             previousByRole.set(role, [...previous, draft]);
-            const target=strengthDay%2?'triceps':'biceps';
-            const pool=arms.filter(e=>e.primaryMuscle===target);
-            const choices=pool.length?pool:arms;
-            const arm=dailyArms?choices[Math.floor(strengthDay/2)%choices.length]:undefined;
-            strengthDay++;
             const combined=[...draft.exercises];
-            for(const extra of [arm,custom]){
-              if(extra&&!combined.some(e=>e.exerciseId===extra.id))
-                combined.push({exerciseId:extra.id,sets:1,reps:10,restSec:60});
+            function addExtra(exerciseId:string){
+              if(!combined.some(e=>e.exerciseId===exerciseId))
+                combined.push({exerciseId,sets:1,reps:10,restSec:60});
             }
-            draft={...draft,exercises:combined,
+            if(custom)addExtra(custom.id);
+            const added:Group[]=[];
+            for(const group of requested){
+              const today=exposure(eligibleFull,combined,group);
+              if(today.direct||(frequency==='smart'&&today.indirect>=3))continue;
+              const choices=eligibleFull.filter(e=>e.primaryMuscle===group);
+              const used=history.flat().filter(e=>choices.some(c=>c.id===e.exerciseId)).length;
+              addExtra(choices[used%choices.length]!.id);
+              added.push(group);
+            }
+            history.push(combined);
+            lastDay=weekday;
+            const note=added.length?(english?'Extra set for ':'Série extra para ')+added.map(groupLabel).join(', ')+'.':
+              (english?'No extra muscle sets needed.':'Sem séries adicionais por grupo nesta sessão.');
+            draft={...draft,exercises:combined,summary:selectedGroups.length?draft.summary+' '+note:draft.summary,
               estimatedMinutes:(draft.estimatedMinutes??minutes-reserved)+3*(combined.length-draft.exercises.length)+(dailyCardio?cardioMinutes:0),
               cardio:dailyCardio?{exerciseId:selectedCardioId,seconds:cardioMinutes*60}:draft.cardio};
           }
@@ -451,13 +472,25 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
 
   const weeklyExtras = (multiMode||mode==='split')&&(<fieldset className="forge-options planner-extras" disabled={busy}>
               <legend>{english?'Strength day extras':'Extras nos dias de musculação'}</legend>
-              <label><input type="checkbox" checked={dailyArms} onChange={e=>{setDailyArms(e.target.checked);resetMultiPreview()}}/> {english?'Arms every day':'Braços todo dia'}</label>
+              <div className="muscle-picks" role="group" aria-label={english?'Extra muscle groups':'Grupos musculares extras'}>
+                {groups.map(group=><label key={group}><input type="checkbox" value={group} checked={selectedGroups.includes(group)}
+                  onChange={e=>{setGroups(e.target.checked?[...selectedGroups,group]:selectedGroups.filter(g=>g!==group));resetMultiPreview();setError('')}}/>{groupLabel(group)}</label>)}
+              </div>
+              <label>{english?'Frequency':'Frequência'}<select id="extra-frequency" disabled={!selectedGroups.length} value={frequency}
+                onChange={e=>{setFrequency(e.target.value as Frequency);resetMultiPreview();setError('')}}>
+                <option value="daily">{english?'Every strength day':'Todos os dias'}</option>
+                <option value="alternate">{english?'Alternate':'Alternado'}</option>
+                <option value="smart">{english?'Smart':'Inteligente'}</option>
+              </select></label>
               <label><input type="checkbox" checked={dailyCardio} onChange={e=>{setDailyCardio(e.target.checked);resetMultiPreview()}}/> {english?'Cardio every day':'Cardio todo dia'}</label>
-              <label>{english?'Custom exercise':'Exercício personalizado'}<select value={customId} onChange={e=>{setCustomId(e.target.value);resetMultiPreview()}}>
+              <label>{english?'Custom exercise':'Exercício personalizado'}<select id="custom-extra" value={customId} onChange={e=>{setCustomId(e.target.value);resetMultiPreview()}}>
                 <option value="">{english?'None':'Nenhum'}</option>
                 {eligibleFull.map(ex=><option key={ex.id} value={ex.id}>{ex.name}</option>)}
               </select></label>
-              <p className="hint">{english?'One additional set per missing exercise. Arms alternate biceps and triceps. Review recovery before saving.':'Uma série extra por exercício ausente. A opção de braços alterna bíceps e tríceps. Confira a recuperação antes de salvar.'}</p>
+              <p className="hint" aria-live="polite">{!selectedGroups.length?(english?'Select muscles to add emphasis.':'Marque os músculos que deseja priorizar.'):
+                frequency==='daily'?(english?'All selected groups on each strength day. Existing direct work counts.':'Todos os grupos marcados em cada dia de musculação. Exercícios diretos já contam.'):
+                frequency==='alternate'?(english?'One group per strength day, in order of selection.':'Um grupo por dia de musculação, na ordem de seleção.'):
+                (english?'Up to one extra set based on direct and indirect work. No additions on light weeks or when tired.':'Até uma série extra conforme o trabalho direto e indireto. Sem extras por grupo em semana leve ou com cansaço.')}{selectedGroups.length>0&&' · '+selectedGroups.map(groupLabel).join(' → ')}</p>
             </fieldset>);
   const cardioControls = (multiMode||mode==='split')&&(usesDedicatedCardio||dailyCardio) && (
               <div className="coach-plan-fields coach-cardio-fields">

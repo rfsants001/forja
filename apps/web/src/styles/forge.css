@@ -149,3 +149,8 @@ html[data-motion=off] *,html[data-motion=off] *::before,html[data-motion=off] *:
 @container(max-width:275px){
  #montar-treino .coach-day-toggle{flex-direction:column;gap:3px}
 }
+
+#montar-treino .muscle-picks{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+#montar-treino .muscle-picks label{padding:5px 12px;border:1px solid var(--border);border-radius:var(--r-sm)}
+#montar-treino .muscle-picks label:has(:checked){border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+@media(prefers-reduced-motion:no-preference){html:not([data-motion=off]) .muscle-picks label{transition:background-color .18s,border-color .18s}}
