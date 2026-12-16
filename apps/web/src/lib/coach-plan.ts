@@ -42,7 +42,11 @@ export interface CoachPlanResult {
 // Pure catalog selection is also exercised by the home-coach regression tests.
 export { eligiblePlanExercises, planCandidates } from './coach-catalog';
 
-export async function saveCoachPlan(plan: CoachPlanResult, categoryId: string, useInventory: boolean, note?: string) {
+export function usesExternalLoad(exercise: import('@forja/core').Exercise) {
+  return exerciseRequirements(exercise).some(k=>['halter','barra ez','barra reta','barra hexagonal','kettlebell','anilha','polia','maquina'].includes(k));
+}
+
+export async function saveCoachPlan(plan: CoachPlanResult, categoryId: string, useInventory: boolean, note?: string, progress=true, maxReps=20) {
   return syncWrite(['routines', 'categories', 'exercises', 'settings'], async () => {
     const [category, catalog] = await Promise.all([
       db.categories.get(categoryId),
@@ -71,9 +75,15 @@ export async function saveCoachPlan(plan: CoachPlanResult, categoryId: string, u
     }
     return upsertRoutine({
       name: plan.name, categoryId, note, order: ((await db.routines.orderBy('order').last())?.order ?? -1) + 1,
-      exercises: [...plan.exercises.map(({ exerciseId, sets, reps, restSec }) => ({
-        exerciseId, sets, targetReps: String(reps), restSec, progression: 'off',
-      } as const)), ...(cardio ? [{ exerciseId: cardio.exerciseId, sets: 1, targetSec: cardio.seconds,
+      exercises: [...plan.exercises.map(({ exerciseId, sets, reps, restSec },index) => {
+        const exercise=catalog[index]??homeMovements.get(exerciseId)!;
+        const loaded=usesExternalLoad(exercise);
+        const adaptive=progress&&loaded;
+        return {exerciseId,sets,restSec,
+          targetReps:adaptive?Math.min(reps,maxReps-1)+'–'+Math.min(maxReps,reps+2):String(reps),
+          progression:adaptive?'double' as const:'off' as const,
+          ...(adaptive&&useInventory?{homeLoad:true}:{})};
+      }), ...(cardio ? [{ exerciseId: cardio.exerciseId, sets: 1, targetSec: cardio.seconds,
         restSec: 0, progression: 'off' as const }] : [])],
     });
   });

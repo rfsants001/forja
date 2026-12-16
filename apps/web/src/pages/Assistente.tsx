@@ -40,7 +40,7 @@ export function Assistente() {
   const edits = useLiveQuery(() => db.coachEdits.toArray(), []);
   const pending = useLiveQuery(() => db.syncOutbox.count(), []);
   const preview = end && workouts && routines && exercises
-    ? weeklyReview(end, workouts, routines, exercises, equipmentItems(settings).map(({ name }) => name)) : undefined;
+    ? weeklyReview(end, workouts, routines, exercises, equipmentItems(settings)) : undefined;
 
   const refreshProvider = useCallback(async (initializeDate = false) => {
     try {

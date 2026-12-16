@@ -120,7 +120,8 @@ try {
   phone = await mobile.newPage(); observe(phone); await open(phone);
   const invite = await call(pc, '/pairings', 'POST');
   const claim = await call(phone, '/pairings/claim', 'POST', { name: 'Mobile QA', code: invite.code });
-  await call(pc, '/pairings/' + invite.id + '/approve', 'POST'); await call(phone, '/pairings/exchange', 'POST', claim);
+  await call(pc, '/pairings/' + invite.id + '/approve', 'POST'); const linked=await call(phone, '/pairings/exchange', 'POST', claim);
+  await call(pc,'/devices/'+linked.device.id+'/access','POST',{profiles:['main'],daily:0});
   await enable(phone); await waitRows(phone, 'routines', 1);
   await phone.goto(origin + '/perfil'); await phone.locator('#profile-offline').getByText('Pronto para treinar offline', { exact: true }).waitFor();
   await phone.locator('#profile-offline').scrollIntoViewIfNeeded(); await screenshot(phone, 'offline-mobile');
@@ -177,8 +178,23 @@ try {
   await stale.getByText('Conclua a sessão ativa, inclusive em outra aba, e feche o editor ou diálogo antes de atualizar.', { exact: true }).waitFor();
   assert.equal(await phone.evaluate(() => JSON.parse(localStorage.getItem('forja-session')).state.active.id), activeId);
   phone.once('dialog', dialog => dialog.accept()); await phone.getByRole('button', { name: 'Cancelar treino', exact: true }).click();
-  await stale.getByRole('button', { name: 'Atualizar aplicativo', exact: true }).click();
-  await stale.waitForFunction(() => !document.querySelector('.app-status-update'));
+  // The dialog handler resolves asynchronously. Wait until the other tab
+  // can actually observe the cancellation before requesting activation.
+  await phone.waitForURL(origin + '/');
+  await until(() => stale.evaluate(() =>
+    JSON.parse(localStorage.getItem('forja-session') || '{}').state?.active === null
+  ), 'cancellation was not visible to the other tab');
+  // A user returns to this tab before tapping the update button on mobile.
+  await stale.bringToFront();
+  const updateButton=stale.getByRole('button', { name: 'Atualizar aplicativo', exact: true });
+  await updateButton.tap();
+  // The worker can reload the page, replacing the execution context during activation.
+  await until(async () => stale.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return !!registration?.active && !registration.waiting &&
+      registration.active === navigator.serviceWorker.controller &&
+      !!document.querySelector('.app-navigation') && !document.querySelector('.app-status-update');
+  }).catch(() => false), 'update did not activate across tabs');
   assert.equal((await rows(stale, 'workouts')).length, 1);
   assert.equal(await stale.evaluate(() => JSON.parse(localStorage.getItem('forja-session')).state.active), null);
   console.log('Update: waits for user, blocks active workout across tabs, preserves records: OK');
@@ -186,6 +202,11 @@ try {
   await stale.goto(origin + '/perfil');
   const download = stale.waitForEvent('download'); await stale.locator('#profile-offline').getByRole('button', { name: 'Exportar backup', exact: true }).click();
   const backup = JSON.parse(await readFile(await (await download).path(), 'utf8')); assert.equal(backup.data.workouts.length, 1);
+  assert.equal(backup._meta.profile.id,'main');
+  await stale.locator('#profile-backup').locator('..').locator('input[type=file]').first().setInputFiles({
+    name:'restore.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))
+  });
+  await stale.locator('.restore-options').getByText(/workouts × 1/).waitFor();
   await stale.evaluate(() => new Promise(resolve => { const q = indexedDB.open('forja'); q.onsuccess = () => { const db = q.result;
     const tx = db.transaction('settings', 'readwrite'); const store = tx.objectStore('settings'); const row = store.get('app');
     row.onsuccess = () => store.put({ ...row.result, lang: 'en', theme: 'light' }); tx.oncomplete = () => { db.close(); resolve(); }; }; }));
@@ -195,6 +216,10 @@ try {
   assert.deepEqual(errors, []);
   console.log('Backup, PT/EN, light theme, 320–1440 px and zero JavaScript errors: OK');
 } catch (error) {
+  if (typeof phone!=='undefined'&&phone) console.error('Mobile workers:',await Promise.all(mobile.pages().map(p=>p.evaluate(async()=>{
+    const reg=await navigator.serviceWorker.getRegistration();
+    return JSON.stringify([reg?.waiting?.state,reg?.active?.state,document.querySelector('.app-status-update')?.textContent,!!JSON.parse(localStorage.getItem('forja-session')||'{}').state?.active,location.href]);
+  }).catch(()=>null))));
   console.error('Offline QA failed:', error.message);
   console.error('Transfers:', JSON.stringify(transfers));
   if (pc) console.error('Desktop records/queue:', await rows(pc, 'workouts').catch(() => []), await rows(pc, 'syncOutbox').catch(() => []));

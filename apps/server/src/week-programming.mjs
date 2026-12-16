@@ -33,7 +33,7 @@ function compositionProfile(input, count) {
   const role = input.week?.role ?? input.focus;
   const requirements = [...(priorities[role]?.[(input.week?.variant ?? 0) % 2] ?? [])].map(family => ({ family, count: 1 }));
   if (role === 'pull') requirements.push({ family: 'biceps-curl', count: count >= 6 ? 2 : 1 });
-  if (role === 'full' && count >= 6) {
+  if (role === 'full' && count >= 6 && !(input.week?.days >= 4)) {
     // A full-body session keeps a second lower pattern and the complementary upper patterns.
     const other = priorities.full[((input.week?.variant ?? 0) + 1) % 2];
     for (const family of [other[0], ...(count >= 8 ? ['lunge'] : []), ...other.slice(1)]) {
@@ -112,7 +112,21 @@ function balancedSelection(exercises, input, baseline, sorted) {
   }));
   // Model choices first; among the remaining candidates prefer external load over bodyweight.
   const unloaded = candidate => Number(!candidate.resistance || candidate.resistance === 'peso corporal');
+  // For frequent full-body plans, prefer patterns not already trained yesterday.
+  const frequency = new Map();
+  if (input.week?.days >= 4 && input.week.role === 'full') {
+    const catalog = new Map(sorted.map(item=>[item.id,item]));
+    input.week.previous.forEach((day,index)=>{
+      for (const item of day.exercises) {
+        const candidate=catalog.get(item.exerciseId);
+        if (!candidate) continue;
+        const key=exerciseIdentity(candidate);
+        frequency.set(key,(frequency.get(key)??0)+item.sets+(index===input.week.variant-1?5:0));
+      }
+    });
+  }
   const available = [...sorted].sort((a, b) => referenceMatch(b) - referenceMatch(a)
+    || (frequency.get(exerciseIdentity(a))??0)-(frequency.get(exerciseIdentity(b))??0)
     || (modelOrder.get(a.id) ?? 100) - (modelOrder.get(b.id) ?? 100)
     || (modelOrder.has(a.id) || modelOrder.has(b.id) ? 0 : unloaded(a) - unloaded(b)));
   function add(candidate) {
@@ -161,7 +175,10 @@ export function weekInput(value, focus, exercises) {
       return { exerciseId, sets, reps, restSec };
     }) };
   });
-  return { role: value.role, variant: value.variant, previous };
+  if (value.days !== undefined) assert(integer(value.days, value.variant+1, 7));
+  if (value.recovery !== undefined) assert(['normal','light'].includes(value.recovery));
+  return { role: value.role, variant: value.variant, previous,
+    ...(value.days ? {days:value.days, recovery:value.recovery??'normal'} : {}) };
 }
 
 export function programWeek(exercises, input, baseline) {
@@ -246,6 +263,28 @@ export function programWeek(exercises, input, baseline) {
 }
 
 /** Fit each candidate before comparing so time-based volume changes cannot undo the check. */
+// Keep the provider's rep range and cap repeat exposure by primary muscle.
+// This is a volume heuristic, not a prediction of physiological recovery.
+export function distributeWeek(exercises,input,minReps,maxReps) {
+  const week=input.week;
+  if (!week?.days || (week.recovery!=='light' && (week.role!=='full'||week.days<4))) return;
+  const catalog=new Map(input.exercises.map(e=>[e.id,e.muscle]));
+  const volume=new Map();
+  function add(entry) {
+    const muscle=catalog.get(entry.exerciseId);
+    volume.set(muscle,(volume.get(muscle)??0)+entry.sets);
+  }
+  for(const day of week.previous) day.exercises.forEach(add);
+  const light=week.recovery==='light'||week.variant%3===2;
+  for(const [i,entry] of exercises.entries()){
+    const prior=volume.get(catalog.get(entry.exerciseId))??0;
+    const cap=light||prior>=10||i>=4 ? 1 : 2;
+    entry.sets=Math.min(entry.sets,cap);
+    entry.reps=Math.max(minReps,Math.min(maxReps,entry.reps+(light?-2:week.variant%3)));
+    add(entry);
+  }
+}
+
 export function distinguishPrescription(exercises, input, minReps, maxReps, fit) {
   if (!input.week?.previous.length) return fit(exercises);
   const byId = new Map(input.exercises.map((item) => [item.id, item]));

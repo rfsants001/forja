@@ -1,3 +1,4 @@
+import { initialAppearance } from '../lib/training-profiles';
 // Seed do primeiro uso. Fase 0: cria as 3 categorias base + settings + biblioteca de exercícios.
 // Fase 3.5: popula o dataset público (1.324 exercícios) se ainda não estiver presente.
 import { db } from './db';
@@ -39,7 +40,7 @@ export async function ensureSeed(): Promise<void> {
   // ── Settings ───────────────────────────────────────────────────────────────
   const s = await db.settings.get('app');
   if (!s) {
-    await db.settings.put({ id: 'app', ...DEFAULT_SETTINGS });
+    await db.settings.put({ id: 'app', ...DEFAULT_SETTINGS, ...initialAppearance() });
   }
 
   // ── Dataset público (1.324 exercícios, lazy, em background) ───────────────

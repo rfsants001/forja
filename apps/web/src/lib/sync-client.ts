@@ -1,3 +1,4 @@
+import { currentProfile, isMain, syncPrefix } from './training-profiles';
 import { db, uid } from '../db/db';
 import { readShared } from '../db/sync-write';
 import { entityId, sameBaseline, syncKinds } from './sync-protocol';
@@ -13,7 +14,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   try {
     const timeout = path.startsWith('/coach/') ? 95_000 : 10_000;
     const signal = AbortSignal.timeout(timeout);
-    response = await fetch('/api/v1' + path, {
+    response = await fetch('/api/v1' + (path.startsWith('/sync/')?syncPrefix:'') + path, {
       ...options, credentials: 'same-origin', redirect: 'error', cache: 'no-store',
       signal: options.signal ? AbortSignal.any([signal, options.signal]) : signal,
       headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
@@ -58,6 +59,7 @@ export async function enableSync(session: SyncSession) {
   if (!fresh.device || fresh.device.id !== session.device.id || fresh.installation !== session.installation) {
     throw new SyncError('INSTALLATION_CHANGED');
   }
+  if(!isMain) await post('/profiles',currentProfile());
   await db.transaction('rw', tables(), async () => {
     const current = await db.syncState.get('installation');
     if (current?.installation === session.installation) return;

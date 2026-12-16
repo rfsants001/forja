@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import './styles/global.css';
 import { App } from './App';
+import './styles/forge.css';
 import { initializeOffline } from './lib/offline';
 import { reconcileCompletedSession } from './store/session';
 import { AppStartup } from './components/AppStartup';
@@ -20,6 +21,7 @@ async function initialize() {
 }
 
 // Start exactly once, outside StrictMode; show the welcome while IndexedDB opens.
+try { document.documentElement.dataset.motion=localStorage.getItem('forja-motion')??'auto' } catch {}
 initializeOffline();
 const initialization = initialize();
 createRoot(document.getElementById('root')!).render(

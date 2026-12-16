@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { eligiblePlanExercises } from "../lib/coach-catalog";
+import { useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -22,7 +23,9 @@ export function Equipamentos() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const items = equipmentItems(settings);
+  const items = useMemo(()=>equipmentItems(settings),[settings]);
+  const catalog = useLiveQuery(()=>db.exercises.toArray(),[]);
+  const unlocked=useMemo(()=>eligiblePlanExercises(catalog??[],items,'full',true,'home'),[catalog,items]);
   const number = new Intl.NumberFormat(settings?.lang === 'en' ? 'en' : 'pt-BR', { maximumFractionDigits: 6 });
 
   function edit(item?: EquipmentItem) {
@@ -89,6 +92,10 @@ export function Equipamentos() {
           <ArrowLeft size={16} aria-hidden />{t(fromCoach ? 'coach.title' : 'nav.profile')}
         </Link>
       </header>
+      <details className="card self-host-card"><summary>{unlocked.length} {settings?.lang==='en'?'compatible home exercises':'exercícios compatíveis em casa'}</summary>
+        <p className="hint">{settings?.lang==='en'?'Includes bodyweight. Add empty bar weights and plate quantities for load suggestions.':'Inclui peso corporal. Informe o peso das barras vazias e a quantidade de anilhas para calcular as cargas.'}</p>
+        <ul className="self-host-list">{unlocked.map(e=><li key={e.id}>{e.name}</li>)}</ul>
+      </details>
       <section className="card self-host-card" aria-labelledby="inventory-list-title">
         <h2 id="inventory-list-title">{t('inventory.items')}</h2>
         {settings === undefined ? <p className="hint" role="status">{t('ui.loadingPreferences')}</p>

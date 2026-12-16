@@ -1,3 +1,4 @@
+import { TrainingProfiles } from '../components/TrainingProfiles';
 import { errorMessage } from '../lib/ui-error';
 import { Link } from 'react-router-dom';
 import { useT } from '../lib/i18n';
@@ -15,7 +16,8 @@ import { DEFAULT_SETTINGS, toISO } from '@forja/core';
 import type { Settings, BodyWeight } from '@forja/core';
 import { db } from '../db/db';
 import { updateSettings, addBodyWeight, deleteBodyWeight } from '../db/repo';
-import { downloadBackup, parseBackup, restoreBackup } from '../lib/backup';
+import { currentProfile, anyWorkout } from '../lib/training-profiles';
+import { collisions, downloadBackup, parseBackup, restoreBackup } from '../lib/backup';
 import type { BackupMode, ParsedBackup } from '../lib/backup';
 import {
   parseFitNotes, parseStrong, parseHevy, parseAppleHealthWeight,
@@ -483,6 +485,18 @@ function SettingsSection({ settings }: { settings: Settings }) {
         </select>
       </div>
 
+      <div className="forja-skins" role="group" aria-label={t('locale.theme')}>
+        {[["rust","Rústico","#ff9e5e","#943e0d","#1c1b18"],["brasa", "Brasa", "#ff914d", "#a13d00", "#111214", "#fff6ef"], ["fiorde", "Fiorde", "#79ccff", "#005987", "#0b1926", "#eff8ff"], ["mata", "Mata", "#80e6af", "#006043", "#0c1b17", "#effaf3"], ["ametista", "Ametista", "#c3a6ff", "#6330a1", "#191329", "#f7f3ff"], ["cereja", "Cereja", "#ff97ac", "#992340", "#221219", "#fff1f4"]].map(([key,label,color,,background]) =>
+          <button key={key} type="button" aria-pressed={settings.accent===key} style={{color,background}}
+            onClick={()=>void saveSetting({accent:key},'accent')}>{label}{settings.accent===key?' ✓':''}<i/></button>)}
+      </div>
+      <label className="setting-row"><span>{settings.lang==='en'?'Reduce motion on this device':'Reduzir movimento neste dispositivo'}</span>
+      <input type="checkbox" defaultChecked={document.documentElement.dataset.motion==='off'} onChange={e=>{
+        const value=e.currentTarget.checked?'off':'auto';
+        document.documentElement.dataset.motion=value;
+        try {localStorage.setItem('forja-motion',value)} catch {}
+        window.dispatchEvent(new Event('forja-motion'));
+      }}/></label>
       {/* Cor de acento */}
       <div className="setting-row accent-row">
         <div className="setting-label">
@@ -580,7 +594,7 @@ function SeusDadosSection() {
   const [status, setStatus] = useState<'idle' | 'busy' | 'ok' | 'error'>('idle');
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const [pending, setPending] = useState<{ name: string; backup: ParsedBackup } | null>(null);
+  const [pending, setPending] = useState<{ name: string; conflicts:string; backup: ParsedBackup } | null>(null);
   const [replacing, setReplacing] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const importButton = useRef<HTMLButtonElement>(null);
@@ -615,7 +629,8 @@ function SeusDadosSection() {
     setFeedback(null);
     setReplacing(false);
     try {
-      setPending({ name: file.name, backup: parseBackup(await file.text()) });
+      const backup=parseBackup(await file.text());
+      setPending({name:file.name,backup,conflicts:await collisions(backup)});
       setStatus('idle');
     } catch (err) {
       showFeedback(errorMessage(err, t, 'ui.importError'), 'error');
@@ -624,6 +639,12 @@ function SeusDadosSection() {
 
   async function handleRestore(mode: BackupMode) {
     if (pending === null) return;
+    const en=document.documentElement.lang==='en';
+    if(anyWorkout())return alert(en?'Finish the workout before restoring.':'Finalize o treino antes de restaurar.');
+    const source=pending.backup.profile;
+    const target=currentProfile();
+    if((!source||source.id!==target.id||source.name!==target.name||source.venue!==target.venue)
+      && !confirm((en?'Unknown or different source. Restore to ':'Origem diferente ou desconhecida. Restaurar em ')+target.name+'?'))return;
     setStatus('busy');
     setFeedback(null);
     try {
@@ -675,6 +696,8 @@ function SeusDadosSection() {
         <section className="restore-options" aria-labelledby="restore-title" aria-busy={status === 'busy'}>
           <h3 id="restore-title" tabIndex={-1} ref={heading}>{t("ui.restore")}</h3>
           <p>{pending.name} · {t('hist.manyWorkouts', [pending.backup.data.workouts?.length ?? 0])}</p>
+          <p>{document.documentElement.lang==='en'?'Source':'Origem'} · {pending.backup.profile?.name??'?' } ({pending.backup.profile?.id.slice(-6)??'?'}) → {currentProfile().name} ({currentProfile().id.slice(-6)})</p>
+          <p>{document.documentElement.lang==='en'?'Keys overwritten by merge':'Chaves que a mesclagem sobrescreve'} · {pending.conflicts||'0'}</p>
           {pending.backup.version === 1 && <p className="hint">{t("ui.legacyBackup")}</p>}
           <p className="hint">{t("ui.restoreHelp")}</p>
           <div className="btn-row">
@@ -1044,7 +1067,7 @@ export function Perfil() {
   const t = useT();
   const { hash } = useLocation();
   useEffect(() => {
-    if (!['#importar-historico', '#profile-weight', '#profile-offline', '#profile-settings', '#profile-backup', '#profile-plan'].includes(hash)) return;
+    if (!['#training-profiles','#importar-historico', '#profile-weight', '#profile-offline', '#profile-settings', '#profile-backup', '#profile-plan'].includes(hash)) return;
     const target = document.getElementById(hash.slice(1));
     const heading = target?.querySelector<HTMLElement>('h2') ?? target;
     heading?.setAttribute('tabindex', '-1');
@@ -1090,6 +1113,7 @@ export function Perfil() {
         <a href="#profile-backup">{t('perf.dataTitle')}</a>
         <a href="#profile-plan">{t('perf.shareTitle')}</a>
       </nav>
+      <TrainingProfiles settings={settings}/>
       <div className="profile-layout">
         <section aria-labelledby="profile-settings">
           <h2 className="section-title" id="profile-settings">{t('perf.settingsTitle')}</h2>

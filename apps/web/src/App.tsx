@@ -1,5 +1,6 @@
 import { MotionConfig } from 'framer-motion';
 import { lazy, Suspense, useEffect } from 'react';
+import { useState as useMotionState } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { getSettings } from './db/repo';
@@ -26,6 +27,12 @@ const Equipamentos = lazy(() => import('./pages/Equipamentos').then((m) => ({ de
 const Assistente = lazy(() => import('./pages/Assistente').then(m => ({ default: m.Assistente })));
 
 export function App() {
+  const [quiet,setQuiet]=useMotionState(document.documentElement.dataset.motion==='off');
+  useEffect(()=>{
+    const update=()=>setQuiet(document.documentElement.dataset.motion==='off');
+    window.addEventListener('forja-motion',update);
+    return ()=>window.removeEventListener('forja-motion',update);
+  },[]);
   const t = useT();
   const { pathname, hash } = useLocation();
   const settings = useLiveQuery(getSettings, []);
@@ -47,7 +54,7 @@ export function App() {
   }, [pathname, hash]);
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={quiet?'always':'user'}>
       <div className="app">
         <a className="skip-link" href="#conteudo" onClick={(event) => {
           event.preventDefault();

@@ -1,5 +1,5 @@
 import { ApiError, assert } from './storage.mjs';
-import { distinguishPrescription, exerciseIdentity, programWeek, weekInput } from './week-programming.mjs';
+import { distributeWeek, distinguishPrescription, exerciseIdentity, programWeek, weekInput } from './week-programming.mjs';
 import { movementFamilyFor, isUnilateralMovement } from '../../../packages/core/src/coach-movements.ts';
 import { isCoachWorkingExercise } from '../../../packages/core/src/coach-exercises.ts';
 
@@ -177,8 +177,10 @@ function finalPlanSummary(input, exercises, week, english) {
   const base = english
     ? `Start with ${first}. The list below is the final working-exercise sequence, with prescribed sets, reps and rest. Preparation drills are kept out of the exercise count.`
     : `Comece por ${first}. A lista abaixo mostra a sequência final de exercícios de trabalho, com metas de séries, repetições e descanso. Exercícios preparatórios ficam fora dessa contagem.`;
-  if (!week || !week.variant) return base;
-  return base + (week.variation === 'exercises'
+  const dose = week && input.week?.days && (input.week.recovery==='light'||(input.week.role==='full'&&input.week.days>=4))
+    ? (english?' Set counts reflect the weekly schedule and selected recovery.':' As séries foram ajustadas à frequência semanal e à recuperação informada.') : '';
+  if (!week || !week.variant) return base+dose;
+  return base + dose + (week.variation === 'exercises'
     ? english ? ' This variant changes the exercise selection while keeping the same daily focus.'
       : ' Esta variante muda a seleção de exercícios e mantém o foco do dia.'
     : english ? ' With the available repertoire, this variant keeps the movements and changes the prescription.'
@@ -371,8 +373,9 @@ export function createCoach(provider) {
       exercises.sort((a, b) => Number(compound.has(groupOf(b).family)) - Number(compound.has(groupOf(a).family)));
     }
     const cardioSlot = withCardio ? cardioMinutes + 1 : 0;
+    distributeWeek(exercises,input,minReps,maxReps);
     const estimatedMinutes = distinguishPrescription(exercises, input, minReps, maxReps,
-      (entries) => fitSession(entries, input.minutes - cardioSlot, exerciseCount ? 2 : 1, permitted)) + cardioSlot;
+      (entries) => fitSession(entries, input.minutes - cardioSlot, exerciseCount && !exercises.some(e=>e.sets===1) ? 2 : 1, permitted)) + cardioSlot;
     const week = programmed.week ? { week: programmed.week } : {};
     const summary = finalPlanSummary(input, exercises, programmed.week, english);
     const comparison = referenceComparison(input, exercises);

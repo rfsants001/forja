@@ -29,11 +29,13 @@ test('Codex CLI workout uses a private ChatGPT login and a bounded structured in
   const auth = join(home, 'auth.json');
   let response = JSON.stringify(result);
   let authenticated = true;
+  let requested;
   const provider = codexCliProvider({
     binary: process.execPath, home,
     run: async ({ argv, prompt, schema, signal }) => {
       assert(argv.includes('forced_login_method="chatgpt"'));
       if (argv.includes('status')) return authenticated ? 'Logged in using ChatGPT' : 'Logged in using an API key';
+      requested = argv.includes('--model') ? argv[argv.indexOf('--model')+1] : undefined;
       assert.equal(argv.at(-1), '-');
       assert(argv.includes('read-only') && argv.includes('shell_tool') && argv.includes('--ephemeral'));
       assert(!argv.some((arg) => arg.includes('Fixture a')));
@@ -52,6 +54,14 @@ test('Codex CLI workout uses a private ChatGPT login and a bounded structured in
   const coach = createCoach(provider);
   const signal = new AbortController().signal;
   assert.deepEqual(await coach.plan(example, signal), result);
+  assert.equal(requested, undefined);
+  await writeFile(join(home,'models_cache.json'),JSON.stringify({models:[{slug:'test-model'}]}));
+  await coach.plan({...example,model:'test-model'},signal);
+  assert.equal(requested,'test-model');
+  assert.equal(provider.pinModel('invalid id'),false);
+  assert.equal(provider.pinModel('user-model'),true);
+  await coach.plan({...example,model:'user-model'},signal);
+  assert.equal(requested,'user-model');
   response = 'invalid';
   await assert.rejects(coach.plan(example, signal), { code: 'INVALID_PROVIDER_RESPONSE' });
   response = JSON.stringify({ ...result, exercises: [{ ...result.exercises[0], exerciseId: 'unknown' }, ...result.exercises.slice(1)] });

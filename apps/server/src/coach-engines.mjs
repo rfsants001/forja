@@ -35,6 +35,9 @@ export function createCoachEngines(store, { env = {}, ollama, coachProvider } = 
     return raw ? JSON.parse(raw) : { id: configured.id, model: '' };
   }
 
+  const initial=selection();
+  if(initial.id==='codex-cli') codex.pinModel?.(initial.model);
+
   async function list(canManage) {
     const active = selection();
     const providers = await Promise.all([...engines.values()].map((coach) => coach.providers()));
@@ -47,7 +50,8 @@ export function createCoachEngines(store, { env = {}, ollama, coachProvider } = 
     const provider = await coach.providers();
     assert(provider.available, provider.reason ?? 'PROVIDER_UNAVAILABLE', 503);
     const model = body.model ?? provider.models[0];
-    assert(provider.models.includes(model), 'MODEL_UNAVAILABLE', 422);
+    if (body.id==='codex-cli' && codex.pinModel) assert(codex.pinModel(model), 'MODEL_UNAVAILABLE',422);
+    else assert(provider.models.includes(model), 'MODEL_UNAVAILABLE', 422);
     store.run('INSERT OR REPLACE INTO config VALUES (?,?)', preferenceKey, JSON.stringify({ id: body.id, model }));
     return selection();
   }

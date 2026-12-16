@@ -79,6 +79,7 @@ export interface RoutineExercise {
   targetWeightKg?: number;
   restSec?: number;
   progression?: ProgressionPolicy;
+  homeLoad?: boolean;
   /** Incremento de carga por sessão (kg) quando a política dispara. */
   incrementKg?: number;
   /** Alvo de distância em metros (cardio). */
@@ -275,6 +276,8 @@ export interface Settings {
   lang?: 'pt' | 'en';
   /** Opção explícita de não repetir a introdução neste aparelho. */
   hideIntro?: boolean;
+  cycleStart?: string;
+  cycleWeeks?: number;
 }
 
 /** Estado derivado de streak (nunca persistido como contador — calculado do histórico). */
@@ -292,6 +295,6 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
   trackEffort: false,
   weekStartsOn: 1,
-  accent: 'amber',
+  accent: 'rust',
   lang: 'pt',
 };

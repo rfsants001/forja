@@ -1,3 +1,4 @@
+import { anyWorkout } from './training-profiles';
 import { registerSW } from 'virtual:pwa-register';
 import { readOfflineManifest } from './offline-policy';
 
@@ -63,10 +64,18 @@ export function verifyOffline(): Promise<void> {
 
 export async function applyAppUpdate(): Promise<boolean> {
   // Another tab can have a draft even when this tab does not know about it yet.
-  try { if (JSON.parse(localStorage.getItem('forja-session') || '{}').state?.active) return false; }
+  try { if (anyWorkout()) return false; }
   catch { return false; }
   if (!state.updateAvailable || !updateWorker) return false;
-  await updateWorker(true);
+  const current = await navigator.serviceWorker.getRegistration();
+  const waiting = current?.waiting;
+  if (waiting) {
+    // A different tab can discover the worker. Target the actual waiting instance.
+    waiting.postMessage({type:'SKIP_WAITING'});
+  } else if (current?.active && current.active === navigator.serviceWorker.controller) {
+    patch({updateAvailable:false});
+    await verifyOffline();
+  } else await updateWorker(true);
   return true;
 }
 export async function repairOffline() {
@@ -99,7 +108,7 @@ export function initializeOffline() {
   addEventListener('beforeinstallprompt', (event) => { event.preventDefault(); installEvent = event as InstallEvent; patch({}); });
   addEventListener('appinstalled', () => { installEvent = undefined; patch({ installed: true }); });
   if (window.isSecureContext && 'serviceWorker' in navigator && !import.meta.env.DEV) {
-    navigator.serviceWorker.addEventListener('controllerchange', () => { void verifyOffline(); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { patch({updateAvailable:false}); void verifyOffline(); });
     updateWorker = registerSW({ immediate: true,
       onNeedRefresh() { patch({ updateAvailable: true }); void verifyOffline(); },
       onOfflineReady() { void verifyOffline(); },

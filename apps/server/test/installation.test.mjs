@@ -38,7 +38,7 @@ const fakeOllama = createServer(async (incoming, response) => {
 });
 fakeOllama.listen(0, '127.0.0.1');
 await once(fakeOllama, 'listening');
-const server = createForjaServer({ directory, origin, ollama: origin + ':' + fakeOllama.address().port });
+const server = createForjaServer({ directory, origin, desktopToken:'test-only', ollama: origin + ':' + fakeOllama.address().port });
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const base = origin + ':' + server.address().port + '/api/v1';
@@ -66,7 +66,7 @@ test('local engine management works without pairing while sync and foreign origi
     return new Promise((resolve, reject) => {
       const payload = method === 'POST' ? JSON.stringify({ id: 'ollama', model: 'fixture:1' }) : undefined;
       const req = request(base + path, {
-        method, headers: { Host: '127.0.0.1', Origin: originHeader, 'Content-Type': 'application/json',
+        method, headers: { Host: '127.0.0.1', 'X-Forja-Desktop':'test-only', Origin: originHeader, 'Content-Type': 'application/json',
           ...(payload ? { 'Content-Length': Buffer.byteLength(payload) } : {}) },
       }, (res) => {
         let body = '';
@@ -120,6 +120,26 @@ test('pair, retry an offline workout, handle concurrent edits and deletes, and r
     mutation('categories', 'cat', category), mutation('routines', 'rot', routine),
     mutation('weekPlan', '1', { weekday: 1, routineId: 'rot' }),
   ]));
+  const profile = {id:randomUUID().replaceAll('-',''),name:'Academia',venue:'gym'};
+  const prefix='/profiles/'+profile.id;
+  assert.equal((await client()('/profiles')).status,401);
+  assert.equal((await desktop('/profiles','POST',profile)).ok,true);
+  assert.equal((await mobile('/sync/summary')).status,403);
+  assert.equal((await mobile(prefix+'/sync/summary')).status,403);
+  assert.equal((await mobile('/coach/providers')).status,403);
+  const grant='/devices/'+linked.device.id+'/access';
+  const rights={profiles:['main',profile.id],daily:3};
+  assert.equal((await mobile(grant,'POST',rights)).status,403);
+  assert.equal((await desktop(grant,'POST',rights)).ok,true);
+  assert.deepEqual((await mobile('/profiles'))[0],profile);
+  assert.deepEqual(await mobile(prefix+'/sync/summary'),{status:200});
+  await desktop(prefix+'/sync/push','POST',batch([
+    mutation('categories','cat',category), mutation('routines','rot',{...routine,name:'Sala de pesos'}),
+    mutation('weekPlan','1',{weekday:1,routineId:'rot'}),
+  ]));
+  const fromPhone=await mobile(prefix+'/sync/changes?after=0');
+  assert.equal(fromPhone.changes.find(c=>c.kind==='routines').value.name,'Sala de pesos');
+  assert.equal((await mobile('/sync/changes?after=0')).changes.find(c=>c.kind==='routines').value.name,routine.name);
   const version = setup.changes.find((row) => row.kind === 'routines').version;
   const offline = batch([mutation('workouts', 'treino', workout)]);
   const accepted = await mobile('/sync/push', 'POST', offline);
@@ -159,6 +179,12 @@ test('pair, retry an offline workout, handle concurrent edits and deletes, and r
   assert.equal(plan.status, 200);
   assert.deepEqual(plan.exercises.map(({ exerciseId }) => exerciseId), ['a', 'b', 'c']);
   assert.equal(review.suggestions[0].toId, 'supino-halter');
+  assert.equal((await mobile('/coach/test','POST',{model:'fixture:1'})).status,429);
+  assert.equal((await desktop('/devices/archive','POST',{id:profile.id,archived:true})).ok,true);
+  assert.equal((await mobile(prefix+'/sync/summary')).status,409);
+  assert.equal((await desktop('/devices/archive','POST',{id:profile.id,archived:false})).ok,true);
+  assert.equal((await desktop(grant,'POST',{profiles:[],daily:0})).ok,true);
+  assert.equal((await mobile(prefix+'/sync/changes')).status,403);
   await desktop('/devices/' + linked.device.id, 'DELETE');
   assert.equal((await mobile('/sync/changes')).error, 'DEVICE_REVOKED');
   assert.equal((await mobile('/coach/providers')).error, 'DEVICE_REVOKED');

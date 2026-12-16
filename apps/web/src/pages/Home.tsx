@@ -1,10 +1,12 @@
+import { TrainingProfiles } from '../components/TrainingProfiles';
 import { OfflinePanel } from '../components/OfflinePanel';
 import { LoadTrend } from '../components/LoadTrend';
 import { useT } from '../lib/i18n';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowDownToLine, ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronRight, Dumbbell, Play, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { addDays, compareWorkouts, computeStreak, effectiveRoutine, fromISO, startOfWeek, toISO } from '@forja/core';
+import { muscleLabelI18n } from '../lib/labels';
+import { daysBetween, addDays, compareWorkouts, computeStreak, effectiveRoutine, fromISO, startOfWeek, toISO } from '@forja/core';
 import { db } from '../db/db';
 import { getWeekPlan, listOverrides } from '../db/repo';
 import { useSessionStore } from '../store/session';
@@ -18,6 +20,19 @@ export function Home() {
       db.routines.toArray(), getWeekPlan(), listOverrides(), db.workouts.toArray(),
       db.settings.get('app'), db.bodyweight.orderBy('dateISO').last(),
     ]);
+    const weekLogs=workouts.filter(w=>w.dateISO>=addDays(today,-6)&&w.dateISO<=today);
+    const ids=[...new Set(weekLogs.flatMap(w=>w.entries.map(e=>e.exerciseId)))];
+    const muscles=new Map((await db.exercises.bulkGet(ids)).map(e=>[e?.id,e?.primaryMuscle]));
+    const load=new Map<string,{total:number,last:string}>();
+    for(const log of weekLogs)for(const entry of log.entries){
+      const muscle=muscles.get(entry.exerciseId);
+      const count=entry.sets.filter(s=>s.done).length;
+      if(!muscle||!count)continue;
+      const key=muscleLabelI18n(muscle,settings?.lang??'pt');
+      const prior=load.get(key);
+      load.set(key,{total:(prior?.total??0)+count,last:prior&&prior.last>log.dateISO?prior.last:log.dateISO});
+    }
+    const cycleWeek=settings?.cycleStart?1+Math.floor(daysBetween(settings.cycleStart,today)/7):0;
     const routineById = new Map(routines.map((routine) => [routine.id, routine]));
     const routineOn = (date: string) => {
       const id = effectiveRoutine(date, plan, overrides);
@@ -37,7 +52,7 @@ export function Home() {
       return { date, routine: routineOn(date), completed: completedDates.has(date) };
     });
     return {
-      lang: settings?.lang, todayRoutine, next, week, routineById, total: workouts.length, latestWeight,
+      settings,load:[...load],cycleWeek,cycleWeeks:settings?.cycleWeeks,lang: settings?.lang, todayRoutine, next, week, routineById, total: workouts.length, latestWeight,
       todayExercises: preview.flatMap((item, index) => {
         const exercise = exerciseNames[index];
         return exercise ? [{ name: exercise.name, sets: item.sets, reps: item.targetReps }] : [];
@@ -61,6 +76,9 @@ export function Home() {
     : dashboard ? t('home.freeDay') : t('home.today');
   const completedDays = dashboard?.week.filter((day) => day.completed).length ?? 0;
   const date = fromISO(today);
+  const planned=dashboard?.week.filter(day=>day.routine?.exercises.length)??[];
+  const hit=planned.filter(day=>day.completed).length;
+  const en=dashboard?.lang==='en';
 
   return (
     <div className="journal">
@@ -72,11 +90,16 @@ export function Home() {
         <Link className="btn ghost journal-plan" to="/treinos">{t("ui.planWorkout")} <ArrowUpRight size={17} aria-hidden /></Link>
       </header>
 
-      <OfflinePanel compact />
+      <TrainingProfiles compact settings={dashboard?.settings}/>
+      {dashboard?.cycleWeeks&&dashboard.cycleWeek>0&&<div className="forge-strip">
+        <strong>{dashboard.cycleWeek>dashboard.cycleWeeks?(en?'Cycle complete':'Ciclo concluído'):(en?'Week ':'Semana ')+dashboard.cycleWeek+' / '+dashboard.cycleWeeks}</strong>
+        <progress aria-label={en?'Cycle':'Ciclo'} max={dashboard.cycleWeeks} value={Math.min(dashboard.cycleWeek,dashboard.cycleWeeks)}/>
+        <Link to="/perfil/assistente?aba=revisao">{en?'Review':'Revisar'}</Link></div>}
       <div className="journal-grid">
         <section className="journal-panel journal-session" aria-labelledby="today-workout">
           <p className="journal-session-label"><Dumbbell size={16} aria-hidden />{active ? t("ui.activeSession") : t("home.today")}</p>
-          <h2 id="today-workout">{title}</h2>
+          <div className="forge-title"><h2 id="today-workout">{title}</h2>
+          {hasToday&&<div className="forge-stamp" aria-hidden="true">{en?'DAY':'DIA'}<b>{String((date.getDay()+6)%7+1).padStart(2,'0')}</b>{en?'OF 07':'DE 07'}</div>}</div>
           {active ? (
             <p>{t('ui.sessionExercisesCount', [active.exercises.length])}</p>
           ) : hasToday ? (
@@ -107,6 +130,8 @@ export function Home() {
           ) : dashboard ? (
             <Link className="btn journal-start" to="/treinos">{t("ui.chooseRoutine")} <ArrowRight size={18} aria-hidden /></Link>
           ) : null}
+          <div className="forge-strip"><Link to="/perfil/assistente">{en?'Create with AI':'Criar com IA'}</Link>
+            <Link to="/perfil/assistente?aba=revisao">{en?'Weekly review':'Revisão semanal'}</Link></div>
         </section>
 
         <LoadTrend />
@@ -115,6 +140,7 @@ export function Home() {
             <h2 id="journal-week">{t("home.yourWeek")}</h2>
             <Link to="/treinos#agenda" className="journal-panel-link">{t("ui.agenda")} <ArrowUpRight size={15} aria-hidden /></Link>
           </header>
+          {!!planned.length&&<div className="forge-strip"><progress aria-label={en?'Scheduled days completed':'Dias planejados concluídos'} value={hit} max={planned.length}/><strong>{hit} / {planned.length}</strong></div>}
           {dashboard && (
             <ol className="journal-days">
               {dashboard.week.map((day) => (
@@ -130,6 +156,11 @@ export function Home() {
           )}
         </section>
 
+        {!!dashboard?.load.length&&<section className="journal-panel forge-load"><h2>{en?'Last 7 days':'Últimos 7 dias'}</h2>
+          <p className="hint">{en?'Completed sets by primary muscle and last training date.':'Séries concluídas por músculo principal e data do último treino.'}</p>
+          <div className="forge-strip">{dashboard.load.map(([name,item])=><div key={name}>
+            <strong>{name} · {item.total}</strong><br/><time dateTime={item.last}>{dateShort.format(fromISO(item.last))}</time>
+          </div>)}</div></section>}
         <section className="journal-panel journal-recent" aria-labelledby="journal-recent">
           <header className="journal-panel-heading">
             <h2 id="journal-recent">{t("ui.lastWorkouts")}</h2>
@@ -169,6 +200,7 @@ export function Home() {
           </dl>
         </section>
       </div>
+      <OfflinePanel compact />
     </div>
   );
 }

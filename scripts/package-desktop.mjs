@@ -1,0 +1,23 @@
+import {packager} from '@electron/packager';
+import {build} from 'esbuild';
+import {cp,writeFile,mkdtemp,mkdir} from 'node:fs/promises';
+import {join,resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+
+const stage=await mkdtemp(join(tmpdir(),'forja-build-'));
+const dir=join(stage,'app');
+await mkdir(dir);
+await writeFile(join(dir,'package.json'),JSON.stringify({name:'forja',productName:'Forja',version:'0.2.1',main:'main.mjs',type:'module',license:'MIT'}));
+await cp('apps/desktop/main.mjs',join(dir,'main.mjs'));
+await cp('LICENSE',join(dir,'LICENSE'));
+await cp('apps/web/src/styles/fonts',join(dir,'font-licenses'),{recursive:true,filter:p=>!p.endsWith('.woff2')});
+await cp('apps/web/dist',join(dir,'web'),{recursive:true});
+await build({entryPoints:['apps/server/src/index.mjs'],bundle:true,platform:'node',target:'node24',
+  format:'esm',outfile:join(dir,'server.mjs')});
+for(const pair of process.argv.slice(2).length?process.argv.slice(2):[process.platform+'-'+process.arch]){
+  const [platform,arch]=pair.split('-');
+  const [result]=await packager({dir,name:'Forja',out:resolve('dist/desktop'),platform,arch,
+    appBundleId:'org.forja.treino',electronVersion:'45.6.1',electronZipDir:process.env.ELECTRON_ZIP_DIR,
+    prune:false,asar:false,overwrite:true,osxSign:false});
+  console.log(result);
+}

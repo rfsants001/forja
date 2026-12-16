@@ -1,3 +1,4 @@
+import { draftKey } from '../lib/training-profiles';
 // Store do treino ATIVO — estado efêmero e device-local.
 // Persiste em localStorage (middleware persist do Zustand) para sobreviver a
 // reloads e crashes no meio do treino. Não é sincronizável com a API.
@@ -290,7 +291,7 @@ export const useSessionStore = create<SessionState>()(
     {
       storage: createJSONStorage(() => draftStorage),
       onRehydrateStorage: () => (_state, error) => { reportSessionRead(!!error); },
-      name: 'forja-session', // chave no localStorage
+      name: draftKey, // chave no localStorage
       // Persiste apenas o estado active; ações são recriadas pelo create
       partialize: (state) => ({ active: state.active }),
     },
@@ -304,7 +305,7 @@ export async function retrySessionStorage() {
     await reconcileCompletedSession();
     return;
   }
-  draftStorage.setItem('forja-session', JSON.stringify({ state: { active: useSessionStore.getState().active }, version: 0 }));
+  draftStorage.setItem(draftKey, JSON.stringify({ state: { active: useSessionStore.getState().active }, version: 0 }));
 }
 
 /** A crash after the log commits must not resurrect its already-finished draft. */

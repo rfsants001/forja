@@ -46,6 +46,7 @@ export function createForjaServer(options = {}) {
   const staticRoot = resolve(options.staticRoot ?? fileURLToPath(new URL('../../web/dist/', import.meta.url)));
   const key = adminKey(directory);
   const store = createStore(resolve(directory, 'forja.db'));
+  const spaces = new Map();
   const devices = createDeviceService(store, config.origin, key);
   const timeZone = options.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   new Intl.DateTimeFormat('en', { timeZone });
@@ -59,8 +60,15 @@ export function createForjaServer(options = {}) {
     || (localHost(request) && request.headers.origin === config.protocol + '//' + request.headers.host);
 
 
+  const read = key => JSON.parse(store.get('SELECT value FROM config WHERE key=?',key)?.value ?? 'null');
+  const write = (key,value) => store.run('INSERT OR REPLACE INTO config (key,value) VALUES (?,?)',key,JSON.stringify(value));
+  const access = device => read('access:'+device.id) ?? {profiles:[],daily:0};
+  const allowed = (device,id) => device.owner || access(device).profiles.includes(id);
+  const catalog = () => store.all("SELECT value FROM config WHERE key LIKE 'profile:%'").map(row=>JSON.parse(row.value));
   async function api(request, response, url) {
-    const path = url.pathname.slice('/api/v1'.length);
+    const endpoint = url.pathname.slice('/api/v1'.length);
+    const profile = endpoint.match(/^\/profiles\/([0-9a-f]{32})(\/sync\/(?:push|changes|summary))$/);
+    const path = profile ? profile[2] : endpoint;
     const method = request.method;
     if (method !== 'GET') assert(sameOrigin(request), 'ORIGIN_REQUIRED', 403);
     const body = () => readJson(request, path.startsWith('/sync/') ? undefined : path.startsWith('/coach/') ? 96 * 1024 : 2048);
@@ -83,7 +91,8 @@ export function createForjaServer(options = {}) {
       return json(response, result.pending ? { pending: true } : { device: result.device }, 200, result.cookie);
     }
     if (path.startsWith('/coach/')) {
-      const local = localHost(request);
+      const local = localHost(request) && !!options.desktopToken &&
+        request.headers['x-forja-desktop']===options.desktopToken;
       let device;
       if (!local) {
         try { device = devices.who(request); }
@@ -93,23 +102,36 @@ export function createForjaServer(options = {}) {
         }
       }
       const canManage = local || Boolean(device?.owner);
+      if(!canManage)assert(access(device).daily>0,'AI_PERMISSION_REQUIRED',403);
       if (path === '/coach/engines' && method === 'GET') return json(response, await coach.list(canManage));
       if (path === '/coach/providers' && method === 'GET') return json(response, await coach.providers());
       if (path === '/coach/engines/selection' && method === 'POST') {
         assert(canManage, 'OWNER_REQUIRED', 403);
-        return json(response, await coach.choose(await body()));
+        const selection=await body();
+        assert(local || devices.who(request).owner,'OWNER_REQUIRED',403);
+        return json(response, await coach.choose(selection));
       }
       if (path === '/coach/engines/codex-login') {
         assert(canManage, 'OWNER_REQUIRED', 403);
         if (method === 'GET') return json(response, coach.loginStatus());
         if (method === 'POST') {
           const input = await body();
+          assert(local || devices.who(request).owner,'OWNER_REQUIRED',403);
           return json(response, coach.startLogin(!local || input.device === true));
         }
         if (method === 'DELETE') return json(response, coach.cancelLogin());
       }
       if (['/coach/test', '/coach/reviews', '/coach/plans'].includes(path) && method === 'POST') {
         const payload = await body();
+        if(!canManage){
+          const limit=access(devices.who(request)).daily;
+          const day=new Date().toISOString().slice(0,10);
+          const key='usage:'+device.id;
+          const previous=read(key);
+          const count=previous?.day===day?previous.count:0;
+          assert(count<limit,'AI_DAILY_LIMIT',429);
+          write(key,{day,count:count+1});
+        }
         const controller = new AbortController();
         response.once('close', () => controller.abort());
         const kind = path.endsWith('/test') ? 'test' : path.endsWith('/plans') ? 'plan' : 'review';
@@ -122,15 +144,50 @@ export function createForjaServer(options = {}) {
       store.run('UPDATE devices SET revokedAt=? WHERE id=?', Date.now(), device.id);
       return json(response, { ok: true }, 200, devices.cookie('', 0));
     }
-    if (path === '/sync/summary' && method === 'GET') return json(response, store.summary());
+    // Device authentication stays on the original installation. A separate
+    // feed, receipt log and keyspace keep weekday keys and seeded IDs independent.
+    if(path==='/profiles' && method==='GET'){
+      return json(response,catalog().filter(p=>!p.archived&&allowed(device,p.id)));
+    }
+    if(path==='/profiles' && method==='POST'){
+      const {id,name,venue}=await body();
+      assert(allowed(devices.who(request),id),'PROFILE_DENIED',403);
+      assert(!read('profile:'+id)?.archived,'PROFILE_ARCHIVED',409);
+      assert(typeof id==='string'&&/^[0-9a-f]{32}$/.test(id)&&typeof name==='string'
+        &&name.trim().length>0&&name.length<=40&&['home','gym'].includes(venue));
+      if(!store.get('SELECT value FROM config WHERE key=?','profile:'+id)){
+        assert(device.owner,'OWNER_REQUIRED',403);
+        assert(catalog().filter(p=>!p.archived).length<64,'PROFILE_LIMIT',409);
+        store.run('INSERT INTO config VALUES (?,?)','profile:'+id,JSON.stringify({id,name:name.trim(),venue}));
+      }
+      return json(response,{ok:true});
+    }
+    const checkProfile=()=>{
+      const id=profile?.[1]??'main';
+      assert(allowed(devices.who(request),id),'PROFILE_DENIED',403);
+      if(profile)assert(!read('profile:'+id)?.archived,'PROFILE_ARCHIVED',409);
+    };
+    if(path.startsWith('/sync/'))checkProfile();
+    let training=store;
+    if(profile){
+      const id=profile[1];
+      if(!store.get('SELECT value FROM config WHERE key=?','profile:'+id)){
+        if(path==='/sync/summary'&&method==='GET')return json(response,{});
+        throw new ApiError(404,'PROFILE_UNKNOWN');
+      }
+      if(!spaces.has(id))spaces.set(id,createStore(resolve(directory,'profile-'+id+'.db')));
+      training=spaces.get(id);
+    }
+    if (path === '/sync/summary' && method === 'GET') return json(response, training.summary());
     if (path === '/sync/changes' && method === 'GET') {
       const after = Number(url.searchParams.get('after') ?? '0');
       assert(Number.isSafeInteger(after) && after >= 0 && after <= 9_007_199_254_740_991);
-      return json(response, store.feed(after));
+      return json(response, training.feed(after));
     }
     if (path === '/sync/push' && method === 'POST') {
       const payload = await body();
-      return json(response, store.push(devices.who(request), payload));
+      checkProfile();
+      return json(response, training.push(devices.who(request), payload));
     }
     if (path.startsWith('/pairings') || path.startsWith('/devices')) assert(device.owner, 'OWNER_REQUIRED', 403);
     if (path === '/pairings' && method === 'POST') return json(response, devices.invite(), 201);
@@ -147,8 +204,29 @@ export function createForjaServer(options = {}) {
         return json(response, { ok: true });
       }
     }
+    if(path==='/devices/catalog'&&method==='GET')return json(response,catalog());
+    if(path==='/devices/archive'&&method==='POST'){
+      const {id,archived}=await body();
+      assert(devices.who(request).owner,'OWNER_REQUIRED',403);
+      assert(typeof id==='string'&&/^[a-f0-9]{32}$/.test(id)&&typeof archived==='boolean');
+      const p=read('profile:'+id);
+      assert(p,'PROFILE_UNKNOWN',404);
+      if(p.archived&&!archived)assert(catalog().filter(x=>!x.archived).length<64,'PROFILE_LIMIT',409);
+      write('profile:'+id,{...p,archived});
+      return json(response,{ok:true});
+    }
+    const grant=path.match(/^\/devices\/([\w-]+)\/access$/);
+    if(grant&&method==='POST'){
+      const {profiles,daily}=await body();
+      assert(devices.who(request).owner,'OWNER_REQUIRED',403);
+      assert(store.get('SELECT id FROM devices WHERE id=? AND owner=0 AND revokedAt IS NULL',grant[1]));
+      assert(Array.isArray(profiles)&&profiles.every(id=>typeof id==='string'&&(id==='main'||catalog().some(p=>p.id===id))));
+      assert(Number.isInteger(daily)&&daily>=0&&daily<=1000);
+      write('access:'+grant[1],{profiles:[...new Set(profiles)],daily});
+      return json(response,{ok:true});
+    }
     if (path === '/devices' && method === 'GET') {
-      return json(response, store.all('SELECT id, name, owner, createdAt, lastSeen FROM devices WHERE revokedAt IS NULL ORDER BY createdAt'));
+      return json(response, store.all('SELECT id, name, owner, createdAt, lastSeen FROM devices WHERE revokedAt IS NULL ORDER BY createdAt').map(d=>({...d,...access(d)})));
     }
     const target = path.match(/^\/devices\/([\w-]+)$/);
     if (target && method === 'DELETE') {
@@ -182,6 +260,7 @@ export function createForjaServer(options = {}) {
     stream.pipe(response);
   }
   async function handle(request, response) {
+    response.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self' blob:");
     response.setHeader('Referrer-Policy', 'no-referrer');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('X-Frame-Options', 'DENY');
@@ -203,7 +282,7 @@ export function createForjaServer(options = {}) {
 
   const server = options.tls ? createTlsServer(options.tls, handle) : createServer(handle);
   server.requestTimeout = 30_000;
-  server.once('close', () => { coach.cancelLogin(); store.close(); });
+  server.once('close', () => { coach.cancelLogin(); for(const space of spaces.values())space.close(); store.close(); });
   return server;
 }
 

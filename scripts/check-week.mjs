@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {chromium} from 'playwright';
+import {createForjaServer} from '../apps/server/src/index.mjs';
+const directory=await mkdtemp(join(tmpdir(),'forja-week-'));
+const origin='http://127.0.0.1:18991';
+let calls=0;
+const server=createForjaServer({directory,origin,desktopToken:'test-only',coachProvider:{id:'ollama',
+  async listModels(){return {models:['fixture'],available:true}},
+  async generate(_,system,input){
+    calls++;
+    assert.equal(input.week.days,6);
+    assert.equal(input.venue,'home');
+    return {name:'Treino',summary:'Teste',exercises:input.exercises.slice(0,3).map(({id})=>({exerciseId:id,sets:3,reps:8,restSec:90}))};
+  }
+}});
+const inventory = [
+  { id: 'dumbbells', name: 'barra de haltere (haltere customizado com anilhas)', quantity: 2 },
+  { id: 'ez', name: 'Barra W', quantity: 1 },
+  { id: 'pullup', name: 'Barra fixa', quantity: 1 },
+  { id: 'plates-3', name: 'Anilhas', quantity: 4, unitWeightKg: 3 },
+  { id: 'plates-4', name: 'Anilhas', quantity: 4, unitWeightKg: 4 },
+  { id: 'plates-5', name: 'Anilhas', quantity: 4, unitWeightKg: 5 },
+  { id: 'plates-10', name: 'Anilhas', quantity: 2, unitWeightKg: 10 },
+  { id: 'handles', name: 'suporte para flexão', quantity: 2 },
+];
+async function open(page, path = '/perfil') {
+  await page.goto(origin + path);
+  const skip = page.getByRole('button', { name: 'Pular introdução', exact: true });
+  await Promise.race([skip.waitFor(), page.locator('.app-navigation').waitFor()]);
+  if (await skip.isVisible()) {
+    await page.getByRole('checkbox', { name: 'Não mostrar a introdução novamente', exact: true }).check();
+    await skip.click();
+  }
+  await page.locator('.app-navigation').waitFor();
+}
+async function rows(page, table) {
+  return page.evaluate(table => new Promise((resolve, reject) => {
+    const q = indexedDB.open('forja'); q.onerror = () => reject(q.error);
+    q.onsuccess = () => { const db = q.result; const request = db.transaction(table).objectStore(table).getAll();
+      request.onsuccess = () => { db.close(); resolve(request.result); }; request.onerror = () => { db.close(); reject(request.error); }; };
+  }), table);
+}
+async function until(read, message) {
+  const deadline = Date.now() + 15_000;
+  while (!await read()) {
+    if (Date.now() > deadline) throw new Error(message);
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+}
+async function waitRows(page, table, count) {
+  await until(async () => (await rows(page, table)).length === count, `${table} did not reach ${count} records`);
+}
+
+let browser,page;
+try{
+  server.listen(18991,'127.0.0.1');await once(server,'listening');
+  browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH||undefined});
+  page=await (await browser.newContext({extraHTTPHeaders:{'X-Forja-Desktop':'test-only'},viewport:{width:390,height:844}})).newPage();
+  page.setDefaultTimeout(10000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await open(page);
+  assert.equal(await page.evaluate(()=>document.documentElement.dataset.accent),'rust');
+  const motion=page.getByRole('checkbox',{name:'Reduzir movimento neste dispositivo'});
+  await motion.check();
+  await page.goto(origin+'/');
+  const panel=page.locator('.journal-session');
+  await panel.waitFor();
+  assert.equal(await panel.evaluate(el=>getComputedStyle(el).animationName),'none');
+  await page.goto(origin+'/perfil');
+  await motion.uncheck();
+  await page.goto(origin+'/');
+  await panel.waitFor();
+  assert.match(await panel.evaluate(el=>getComputedStyle(el).animationName),/forge-enter/);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await panel.evaluate(el=>getComputedStyle(el).animationName),'none');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  console.log('Rust theme, animated panels, local and system reduced motion: OK');
+  await page.evaluate(items=>new Promise((resolve,reject)=>{
+    const request=indexedDB.open('forja');
+    request.onsuccess=()=>{
+      const db=request.result,tx=db.transaction('settings','readwrite'),store=tx.objectStore('settings'),q=store.get('app');
+      q.onsuccess=()=>store.put({...q.result,equipmentInventory:items});
+      tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>reject(tx.error);
+    }
+  }),inventory.map(item=>item.id==='dumbbells'?{...item,unitWeightKg:2}:item));
+  await page.goto(origin+'/perfil/assistente');
+  await page.locator('label:has(input[value=split])').click();
+  const choose=(id,value)=>page.locator('select[aria-labelledby=coach-'+id+'-label]').selectOption(value);
+  await choose('split','full-body');
+  await choose('goal','muscle');
+  await page.locator('.forge-options select').first().selectOption('6');
+  await choose('level','advanced');
+  await page.locator('input[aria-labelledby=coach-duration-label]').fill('75');
+  await page.getByRole('button',{name:'Sábado',exact:true}).click();
+  await page.locator('#montar-treino form .self-host-actions button').last().click();
+  await page.locator('.coach-proposal .self-host-actions button').last().click();
+  await waitRows(page,'routines',6);
+  const routines=await rows(page,'routines');
+  assert.equal(calls,6);
+  assert.equal((await rows(page,'settings')).find(r=>r.id==='app').cycleWeeks,6);
+  const days=(await rows(page,'weekPlan')).filter(d=>d.routineId);
+  assert.deepEqual(days.map(d=>d.weekday).sort(),[1,2,3,4,5,6]);
+  assert(routines.every(r=>r.exercises.length===8&&r.exercises.some(e=>e.progression==='double'&&e.homeLoad)));
+  console.log('Home week:',routines.map(r=>[r.name,r.exercises.reduce((n,e)=>n+e.sets,0)]));
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.goto(origin+'/');
+  await page.locator('.forge-stamp').waitFor();
+  const captures=process.env.FORJA_QA_ARTIFACTS;
+  if(captures){
+    for(const width of [390,1440]){
+      await page.setViewportSize({width,height:940});
+      await page.waitForTimeout(660);
+      await page.screenshot({path:join(captures,'Forja-semana-'+width+'.png')});
+    }
+    await page.setViewportSize({width:390,height:844});
+  }
+  const switcher=page.getByRole('combobox',{name:'Perfil de treino',exact:true});
+  const other=await page.context().newPage();
+  await other.goto(origin+'/');await other.locator('.forge-stamp').waitFor();
+  await page.locator('.profile-switch a').click();
+  await page.getByLabel('Nome do perfil',{exact:true}).fill('Academia');
+  await page.getByRole('button',{name:'Criar e usar',exact:true}).click();
+  await page.waitForURL(origin+'/');
+  await page.locator('.journal-session').waitFor();
+  const gym=await switcher.inputValue();
+  assert.match(gym,/^[0-9a-f]{32}$/);
+  assert.equal(await page.locator('.forge-stamp').count(),0);
+  await page.reload();
+  await page.locator('.journal-session').waitFor();
+  assert.equal(await switcher.inputValue(),gym);
+  await page.goto(origin+'/perfil/assistente');
+  assert.equal(await page.locator('select[aria-labelledby=coach-venue-label]').inputValue(),'gym');
+  await page.goto(origin+'/perfil#training-profiles');
+  await page.getByRole('button',{name:'Editar Academia',exact:true}).click();
+  await page.getByLabel('Nome do perfil',{exact:true}).fill('Academia Centro');
+  await page.getByRole('button',{name:'Salvar perfil',exact:true}).click();
+  await page.getByText('Academia Centro',{exact:true}).first().waitFor();
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(captures){
+    await page.waitForTimeout(450);
+    await page.locator('#training-profiles').screenshot({path:join(captures,'Perfis-Forja.png')});
+  }
+  await page.getByRole('button',{name:'Editar Casa',exact:true}).click();
+  await page.locator('#training-profiles form select').selectOption('gym');
+  await page.getByRole('button',{name:'Salvar perfil',exact:true}).click();
+  await other.getByRole('link',{name:'Criar com IA',exact:true}).click();
+  assert.equal(await other.locator('select[aria-labelledby=coach-venue-label]').inputValue(),'gym');
+  await other.locator('.app-nav-link').first().click();
+  await other.locator('.journal-start').click();
+  await other.locator('.tg-set-row').first().waitFor();
+  await other.close();
+  await page.getByLabel('Nome do perfil',{exact:true}).fill('Viagem');
+  await page.getByRole('button',{name:'Criar e usar',exact:true}).click();
+  assert.equal(await page.getByText('Viagem',{exact:true}).count(),0);
+  await page.goto(origin+'/');
+  await page.getByText('Retomar treino em Casa',{exact:true}).click();
+  await page.waitForFunction(()=>localStorage.getItem('forja.selected')==='main');
+  await page.locator('.journal-session').waitFor();
+  assert.equal(await switcher.inputValue(),'main');
+  assert(await switcher.isDisabled());
+  console.log('Multi-tab venue, blocked creation and draft recovery OK');
+  await page.evaluate(()=>localStorage.removeItem('forja-session'));
+  await page.reload();
+  await page.locator('.forge-stamp').waitFor();
+  assert.equal((await rows(page,'routines')).length,6);
+  await page.locator('.profile-switch a').click();
+  await page.getByRole('button',{name:'Arquivar Academia Centro'}).click();
+  await page.getByRole('button',{name:'Restaurar',exact:true}).first().click();
+  await page.getByRole('button',{name:'Arquivar Academia Centro'}).waitFor();
+  console.log('Training profiles: creation, reload, gym venue, rename, switching, archive, restore: OK');
+  await page.goto(origin+'/treino?routineId='+encodeURIComponent(routines[0].id));
+  await page.locator('.tg-set-row').first().waitFor();
+  await page.goto(origin+'/');
+  await page.locator('.journal-session').waitFor();
+  assert(await switcher.isDisabled());
+  assert.deepEqual(errors,[]);
+  console.log('6 days, double progression, inventory, mobile, guided workout: OK');
+}catch(e){
+  console.error('Calls',calls,await page?.locator('body').innerText().then(t=>t.slice(-510)).catch(()=>null));
+  throw e;
+}finally{
+  await browser?.close();server.closeAllConnections();server.close();
+  await rm(directory,{recursive:true,force:true});
+}

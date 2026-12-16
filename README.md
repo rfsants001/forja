@@ -5,19 +5,57 @@
 </h1>
 
 <p align="center">
-  Build routines, log your sets, and track how much you can lift.
+  Crie rotinas, registre séries e acompanhe a evolução das cargas em casa ou na academia.
   <br />
-  Install Forja from your browser. Sync your computer and phone through your own server.
+  Gratuito e de código aberto. Funciona offline e usa a sua própria IA.
 </p>
 
 <p align="center">
-  <strong><a href="#screenshots">See Forja in action</a> · <a href="#run-locally">Run locally</a></strong>
+  <a href="https://github.com/rfsants001/forja/releases"><img src="assets/brand/download-windows.svg" width="360" alt="Baixar Forja para Windows 10 ou 11, x64" /></a>
   <br />
+  <strong>v0.2.1 · Windows x64</strong> · Instalador público pendente · Compilação local sem assinatura digital
+  <br />
+  <a href="#windows-x64">Como instalar</a> · <a href="#screenshots">Ver telas</a> · <a href="#run-locally">Rodar a versão web</a>
+</p>
+
+<p align="center">
   <a href="#phone-quick-start">Phone guide</a> · <a href="#install-as-an-app">Install as an app</a> · <a href="#sync-desktop-and-mobile">Set up sync</a> · <a href="#your-data">Back up your data</a>
 </p>
 
 <a name="telas"></a>
 <a name="capturas"></a>
+
+<a name="windows-x64"></a>
+
+## Windows 10 e 11 x64
+
+O botão abre os lançamentos do GitHub. Enquanto o instalador não estiver publicado, siga as instruções de compilação abaixo.
+
+Execute **Forja-Windows-x64.exe** para instalar somente para o usuário atual. Abra **Forja** pelo menu Iniciar. Não é necessário instalar Node para executar o aplicativo empacotado. A versão de teste ainda não tem assinatura digital. Para remover o programa, use **Configurações → Aplicativos → Forja**. O desinstalador preserva seus dados de treino.
+
+O aplicativo usa a porta local 35577. Os dados da versão web e do desktop ficam em armazenamentos separados. Para migrar, exporte o backup no navegador e importe no perfil correspondente no desktop. A instalação não transfere dados automaticamente.
+
+Para gerar o instalador a partir do código, instale Node 24, pnpm e NSIS 3 com `makensis` no PATH. Execute `pnpm install --frozen-lockfile` e depois `pnpm desktop:windows`. O resultado fica em `dist/desktop/Forja-Windows-x64.exe`.
+
+## Perfis de treino
+
+Use **Hoje → Criar perfil** ou **Perfil → Perfis de treino**. O perfil inicial **Casa** abre a base original, inclusive rotinas, histórico e equipamentos já cadastrados. Você pode renomeá-lo e definir o local padrão do assistente. Para separar a academia da casa, crie **Academia**, selecione o local **Academia** e clique em **Criar e usar**.
+
+- Troque de perfil no seletor de **Hoje**. Termine ou cancele a sessão antes de trocar. Cada aba continua vinculada ao perfil que abriu até ser recarregada.
+- Cada perfil tem agenda, rotinas, catálogo personalizado, equipamentos, histórico, cargas, medidas, ciclos e preferências independentes. Os perfis novos começam com o catálogo básico e herdam a aparência, a unidade e o idioma iniciais.
+- Em **Perfil**, edite o nome ou o local e arquive perfis inativos. **Restaurar** torna o perfil disponível de novo sem apagar o histórico. Alterações de nome, local e arquivamento são locais.
+- Exporte um backup por perfil. Ao restaurar em outro aparelho, abra ou crie o perfil de destino antes de importar. O arquivo não reúne automaticamente os outros perfis.
+- Para sincronizar, use uma instalação atualizada do servidor e habilite a sincronização em **Dispositivos** para cada perfil. Em outro dispositivo pareado, use **Buscar perfis sincronizados**, adicione o perfil e confirme a sincronização em **Dispositivos**. Evite criar uma cópia com o mesmo nome, pois a identidade é um ID único.
+- O servidor mantém o banco original e cria um arquivo `profile-<id>.db` por perfil sincronizado. Inclua esses arquivos nos backups do servidor. A sincronização mantém o escopo habitual de rotinas, agenda, registros, exercícios usados e categorias. Equipamentos, medidas e preferências ficam no aparelho.
+- A conexão de IA pertence à instalação. Os perfis organizam contextos de treino de uma mesma pessoa. Na versão 0.2.1, aparelhos sem privilégios de proprietário começam sem acesso à sincronização e à IA, inclusive os já pareados. O proprietário deve abrir **Dispositivos → Permissões**, marcar os perfis e salvar. A permissão inclui leitura e escrita. Revogar o acesso interrompe novas operações, mas preserva cópias locais e não cancela operações já iniciadas.
+- A cota por dispositivo conta solicitações de IA, incluindo testes e tentativas que falham. Zero bloqueia a IA. Uma semana pode consumir várias solicitações. A contagem reinicia à meia-noite UTC. O proprietário e a janela nativa do Windows podem gerenciar a IA sem cota. No navegador, inclusive em localhost, entre como proprietário ou obtenha autorização.
+- Em **Dispositivos**, o proprietário pode arquivar e restaurar até 64 perfis adicionais ativos. Arquivar no servidor pausa a sincronização, preserva o banco e mantém as permissões para uma futura restauração. Confira o ID antes de liberar um perfil com nome repetido.
+- Se um treino estiver aberto em outro perfil, use **Retomar treino**. Ao importar um backup, confira a origem, o destino e as chaves que serão sobrescritas. Arquivos antigos sem identificação exigem confirmação. Os identificadores ajudam a conferir a origem, mas não comprovam autenticidade.
+- Para distribuir uma compilação assinada, use o SignTool com um certificado de assinatura de código válido. Execute `scripts/sign-windows.ps1 -Stage App -Thumbprint <identificador>` no Windows sobre o pacote gerado, gere o instalador com `node scripts/windows-installer.mjs` e execute o mesmo script com `-Stage Installer`. A distribuição local sem certificado fica sem assinatura.
+
+## Training profiles
+
+Open **Today → New profile** or **Profile → Training profiles**. The first profile keeps the original database. Create a separate home or gym profile and switch from Today when no workout is active. Backups and sync apply to the selected profile. On a paired device use **Find synced profiles**, then enable sync for the added profile. Owners must explicitly grant read/write access per profile and set the device's daily AI quota under Devices. This applies to previously paired devices too.
 
 ## Screenshots
 
@@ -111,7 +149,12 @@ At startup, Forja prepares your local data and introduces the app in four slides
 | **Progress** | See your next target, the reasoning behind it, and load progression by exercise over 4 or 8 weeks. Track volume, records, effort, and body measurements. In **History**, filter by week or date range and expand a session to inspect its muscle map, sets, and warm-ups or correct your records. |
 | **Find exercises** | Filter by your available equipment or the muscles involved. Browse the atlas and exercise demonstrations available offline. |
 
-The default palette is **Amber**, with graphite and orange in dark mode and paper and orange in light mode. Change it under **Profile → Settings → Accent color**. During a workout, the rest timer keeps running while you consult the **Exercise guide**. Local guide resources work after the app has loaded. YouTube search opens a separate tab and uses your device's internet connection.
+New profiles use **Rústico** with copper accents and locally bundled fonts. Existing profiles keep their previous palette. Change the appearance or reduce motion under **Profile → Settings**. The operating system's reduced-motion preference also applies.
+
+Build the desktop app with `pnpm desktop` after installation. The output goes to `dist/desktop`. Each desktop profile has its own local database. See the [desktop and training guide in Portuguese](GUIA-DESKTOP.md) for migration, supported targets and packaging limitations.
+
+Run `pnpm test:week` to exercise the six-day home workflow in Chromium with a simulated provider. The test uses isolated data and no external account.
+ During a workout, the rest timer keeps running while you consult the **Exercise guide**. Local guide resources work after the app has loaded. YouTube search opens a separate tab and uses your device's internet connection.
 
 Under **Workouts → My routines**, **Delete plan** removes the group created from a starter plan. Use a routine's trash button to delete it individually. Associated schedule entries are removed, while completed sessions remain in History.
 
@@ -218,7 +261,7 @@ Point the HTTPS proxy to `127.0.0.1:8787`. You can also serve TLS directly from 
 
 1. On your computer, open **Devices → Pair a device**.
 2. On your phone, scan the QR code with the camera or visit the displayed address and enter the code.
-3. Approve the request on your computer, review the data on your phone, and confirm. Workouts completed offline are queued and uploaded when you reconnect. The Devices screen shows the latest sync, pending changes, and conflicts.
+3. Approve the request on your computer, grant access under **Devices → Permissions**, review the data on your phone, and confirm. Workouts completed offline are queued and uploaded when you reconnect. The Devices screen shows the latest sync, pending changes, and conflicts.
 
 If you used Forja at another address, export a JSON backup there and import it into the new origin before syncing. Sync covers routines, the weekly schedule and date overrides, categories, referenced custom exercises, and completed workouts. Body measurements, body weight, preferences, personal library notes, and the active workout remain on each device.
 
@@ -233,7 +276,7 @@ To copy the entire installation, stop the server and copy the data directory, in
 With Forja running through `npm start` or `npm run dev`, open **Profile → AI connections**. The Assistant runs on the computer hosting the server. **Devices** handles sync and remote access.
 
 - **Ollama.** Keep Ollama running with a model installed. Select **Check Ollama**, choose a model, and click **Use in Assistant**. Forja detects the local service at `http://127.0.0.1:11434`. Administrators can set `FORJA_OLLAMA_URL` to use another endpoint.
-- **Codex CLI.** Install the official CLI on Windows, macOS, or Linux and confirm that `codex --version` works in the terminal used to start Forja. One option available on all three platforms is `npm install -g @openai/codex`. On Linux, also install Bubblewrap. Under **Profile → AI connections**, select **Connect ChatGPT**, complete sign-in, then select **Use in Assistant**. [Codex installation](https://learn.chatgpt.com/docs/cli) · [Codex authentication](https://learn.chatgpt.com/docs/auth).
+- **Codex CLI.** Install the official CLI on Windows, macOS, or Linux and confirm that `codex --version` works in the terminal used to start Forja. One option available on all three platforms is `npm install -g @openai/codex`. On Linux, also install Bubblewrap. Under **Profile → AI connections**, select **Connect ChatGPT**, complete sign-in, choose a model or enter a supported model ID, then select **Use in Assistant**. Set `default` to let the CLI choose. The picker uses the local CLI model cache when available. Installation owners can add comma-separated suggestions with `FORJA_CODEX_MODELS`. The provider checks actual subscription access at generation time. [Codex installation](https://learn.chatgpt.com/docs/cli) · [Codex authentication](https://learn.chatgpt.com/docs/auth).
 - **Claude Code (Claude subscription).** Install the official Claude Code and confirm that `claude --version` works in the terminal used to start Forja. Then run `pnpm self-host:claude-login` on the host: it creates the dedicated profile `~/.local/share/forja-claude` and opens Anthropic's own sign-in with `claude auth login --claudeai`. Under **Profile → AI connections**, choose a model (`sonnet`, `haiku` or `opus`) and select **Use in Assistant**. `pnpm self-host:claude-probe` checks the profile with fictional data. [Claude Code setup](https://code.claude.com/docs/en/setup).
 
 <a name="claude-code-por-assinatura"></a>

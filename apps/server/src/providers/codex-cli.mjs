@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { access, lstat, mkdir, realpath, stat } from 'node:fs/promises';
+import { readFile, access, lstat, mkdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -56,7 +56,25 @@ export async function locateCodex(binary, platform = process.platform, arch = pr
 export function codexCliProvider({
   binary, home = join(homedir(), '.local', 'share', 'forja-codex'), model, run = sandboxRun, platform = process.platform, env = process.env,
 } = {}) {
-  const models = [model || 'default'];
+  let pinned;
+  function pinModel(id) {
+    if (typeof id!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(id)) return false;
+    pinned=id;
+    return true;
+  }
+  async function choices(directory) {
+    const ids = new Set([model || 'default', 'default']);
+    const add = value => {
+      if (typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(value)) ids.add(value);
+    };
+    add(pinned);
+    for (const value of (env.FORJA_CODEX_MODELS || '').split(',')) add(value.trim());
+    try {
+      const cache = JSON.parse(await readFile(join(directory, 'models_cache.json'), 'utf8'));
+      for (const item of cache.models ?? []) if (item?.visibility !== 'hide') add(item?.slug);
+    } catch { /* Fresh login or offline cache. */ }
+    return [...ids];
+  }
 
   async function runtime(requireLogin = true) {
     if (!['linux', 'darwin', 'win32'].includes(platform)) throw new ApiError(503, 'PROVIDER_UNAVAILABLE');
@@ -85,7 +103,7 @@ export function codexCliProvider({
       const config = await runtime();
       const status = await run({ ...config, argv: [...authConfig, 'login', 'status'], timeout: 5_000, signal });
       if (!/^Logged in using ChatGPT\r?$/mi.test(status)) throw new ApiError(503, 'CODEX_LOGIN_REQUIRED');
-      return { destination, models, available: true };
+      return { destination, models: await choices(config.home), available: true };
     } catch (error) {
       const reason = error instanceof ApiError ? error.code
         : error?.code === 1 ? 'CODEX_LOGIN_REQUIRED' : 'PROVIDER_UNAVAILABLE';
@@ -93,15 +111,16 @@ export function codexCliProvider({
     }
   }
 
-  async function generate(_model, system, input, schema, signal) {
+  async function generate(selected, system, input, schema, signal) {
     const config = await runtime();
+    if (!(await choices(config.home)).includes(selected)) throw new ApiError(422, 'MODEL_UNAVAILABLE');
     const argv = [
       ...authConfig, '-a', 'never', 'exec', '--sandbox', 'read-only', '--ignore-user-config',
       '--ignore-rules', '--ephemeral', '--skip-git-repo-check', '--disable', 'shell_tool',
       '--disable', 'plugins', '--disable', 'multi_agent', '-c', 'web_search="disabled"',
       '-c', 'history.persistence="none"', '-c', 'hide_agent_reasoning=true',
       '--output-schema', 'schema.json', '--output-last-message', 'response.json',
-      ...(model ? ['--model', model] : []), '-',
+      ...(selected !== 'default' ? ['--model', selected] : []), '-',
     ];
     let output;
     try {
@@ -127,5 +146,5 @@ export function codexCliProvider({
     });
   }
 
-  return { id: 'codex-cli', listModels, generate, login };
+  return { id: 'codex-cli', listModels, generate, login, pinModel };
 }

@@ -66,7 +66,7 @@ export function unitsPerItem(value: string): number {
 }
 
 /** Handles become loadable dumbbells only with registered plates. */
-function dumbbellHandle(name: string): boolean {
+export function dumbbellHandle(name: string): boolean {
   return /\b(?:barras? de halter(?:e|es)?|dumbbell handles?)\b/.test(normalizeExName(name));
 }
 

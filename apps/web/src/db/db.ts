@@ -1,3 +1,4 @@
+import { databaseName } from '../lib/training-profiles';
 // Camada de persistência local-first (IndexedDB via Dexie). Toda a leitura/escrita do
 // cliente passa por aqui. A instalação opcional replica apenas as tabelas de treino.
 import Dexie, { type Table } from 'dexie';
@@ -56,7 +57,7 @@ export class ForjaDB extends Dexie {
   syncOutbox!: Table<QueueBatch, number>;
 
   constructor() {
-    super('forja');
+    super(databaseName);
     // v1 — esquema original (mantido intacto para migrações seguras)
     this.version(1).stores({
       categories: 'id, slug, order',

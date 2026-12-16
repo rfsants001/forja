@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="388" height="82" viewBox="0 0 388 82" role="img" aria-labelledby="title">
+<title id="title">Baixar Forja para Windows x64</title>
+<defs>
+<linearGradient id="metal" x2="0" y2="1"><stop stop-color="#ffb273"/><stop offset="1" stop-color="#e5793d"/></linearGradient>
+<pattern id="grain" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6 6 0" stroke="#231911" opacity=".08"/></pattern>
+</defs>
+<path fill="#171410" stroke="#995331" stroke-width="2" d="M13 2H386V68L374 80H2V13Z"/>
+<path fill="url(#metal)" d="M15 6H382V66L372 76H6V15Z"/>
+<path fill="url(#grain)" d="M15 6H382V66L372 76H6V15Z"/>
+<path fill="#221b16" d="M15 6H80L66 76H6V15Z"/>
+<path d="M39 24V46M29 37L39 47 49 37M24 48V55H54V48" fill="none" stroke="#ffa467" stroke-width="4" stroke-linecap="square"/>
+<g font-family="Arial, sans-serif" font-weight="900" fill="#211711">
+<text x="91" y="39" font-size="24" letter-spacing="1">BAIXAR FORJA</text>
+<text x="92" y="59" font-size="12" letter-spacing="1.7">WINDOWS 10 / 11 · X64</text>
+</g>
+<path stroke="#482617" stroke-width="5" d="M334 57L341 24M345 57L352 24M356 57L363 24"/>
+</svg>

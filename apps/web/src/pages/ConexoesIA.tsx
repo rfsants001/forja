@@ -27,6 +27,7 @@ export function ConexoesIA() {
   const [engines, setEngines] = useState<Engines>();
   const [login, setLogin] = useState<Login>();
   const [ollamaModel, setOllamaModel] = useState('');
+  const [codexModel, setCodexModel] = useState('');
   const [claudeModel, setClaudeModel] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -38,6 +39,8 @@ export function ConexoesIA() {
     setEngines(loaded);
     setOllamaModel((current) => list.includes(current) ? current
       : loaded.active.id === 'ollama' && list.includes(loaded.active.model) ? loaded.active.model : list[0] ?? '');
+    const choices = loaded.providers.find(p => p.id === 'codex-cli')?.models ?? [];
+    setCodexModel(loaded.active.id === 'codex-cli' && choices.includes(loaded.active.model) ? loaded.active.model : choices[0] ?? '');
     const claudeModels = loaded.providers.find(({ id }) => id === 'claude-code')?.models ?? [];
     setClaudeModel((current) => claudeModels.includes(current) ? current
       : loaded.active.id === 'claude-code' && claudeModels.includes(loaded.active.model) ? loaded.active.model : claudeModels[0] ?? '');
@@ -65,6 +68,9 @@ export function ConexoesIA() {
   async function run(work: () => Promise<unknown>, message?: string) {
     setError('');
     setNotice('');
+    if(message==='engines.saved'&&!confirm(document.documentElement.lang==='en'
+      ?'Change the AI provider or model for all authorized devices?'
+      :'Alterar o provedor ou modelo de IA para todos os dispositivos autorizados?'))return;
     setBusy(true);
     try {
       await work();
@@ -81,7 +87,7 @@ export function ConexoesIA() {
   const manage = engines?.canManage ?? false;
   const ollamaActive = engines?.active.id === 'ollama' && !!ollama?.models.length
     && (!engines.active.model || engines.active.model === ollamaModel);
-  const codexActive = engines?.active.id === 'codex-cli' && codex?.available;
+  const codexActive = engines?.active.id === 'codex-cli' && codex?.available && (engines.active.model || codex.models[0]) === codexModel;
   async function activate(id: EngineId, model?: string) {
     await post('/coach/engines/selection', { id, model });
     await refresh();
@@ -119,6 +125,14 @@ export function ConexoesIA() {
         <section className="card engine-card">
           <div className="engine-heading"><h2>Codex CLI</h2>{codexActive && <span>{t('engines.inUse')}</span>}</div>
           <p>{t('engines.codexPurpose')}</p>
+          {!!codex?.models.length && <label>{t('coach.model')}
+            <input list="codex-models" disabled={!manage || busy} value={codexModel} maxLength={96}
+              onChange={e=>setCodexModel(e.target.value.trim())}/>
+            <datalist id="codex-models">
+              {codex.models.map(m=><option key={m} value={m}>{m==='default'?t('coach.codexDefaultModel'):m}</option>)}
+            </datalist>
+            <span className="hint">{document.documentElement.lang==='en'?'Choose a listed model or enter a model ID supported by your subscription. Use default for automatic selection.':'Escolha na lista ou digite o ID de um modelo da sua assinatura. Use default para seleção automática.'}</span>
+          </label>}
           <p className="hint">{!codex ? t('coach.checking') : codex.available ? t('engines.codexReady')
             : t(codex.reason === 'CODEX_LOGIN_REQUIRED' ? 'engines.codexNeedsLogin' : 'coach.codexUnavailable')}</p>
           {login?.status === 'failed' && <p className="feedback error" role="status">{t(login.reason ? 'engines.loginFailed.' + login.reason : 'engines.loginFailed')}</p>}
@@ -134,8 +148,8 @@ export function ConexoesIA() {
             </div>
           ) : (
             <div className="engine-actions">
-              {codex?.available ? (!codexActive && <button className="btn" type="button" disabled={!manage || busy}
-                onClick={() => void run(() => activate('codex-cli', codex.models[0]), 'engines.saved')}>{t('engines.use')}</button>)
+              {codex?.available ? (!codexActive && <button className="btn" type="button" disabled={!manage || busy || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(codexModel)}
+                onClick={() => void run(() => activate('codex-cli', codexModel), 'engines.saved')}>{t('engines.use')}</button>)
                 : <>
                   <button className="btn" type="button" disabled={!manage || busy || codex?.reason !== 'CODEX_LOGIN_REQUIRED'}
                     onClick={() => void run(async () => { setLogin(await post<Login>('/coach/engines/codex-login', { device: false })); })}>

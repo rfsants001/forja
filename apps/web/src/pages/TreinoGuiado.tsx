@@ -9,6 +9,9 @@
 //   G8 — Detecção de PR ao marcar série e toast celebratório; prs gravados no WorkoutLog.
 
 import '../styles/treino.css';
+import { availableLoads,lastLoad } from '../lib/home-load';
+import { equipmentItems } from '../lib/equipment';
+import type { Settings } from '@forja/core';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -60,8 +63,31 @@ function fmtSecs(total: number): string {
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
-function buildActiveExercise(config: RoutineExercise, exercise: Exercise, workouts: WorkoutLog[], routineId: string): ActiveExercise {
-  const prescription = nextPrescription({ workouts, config, routineId });
+function buildActiveExercise(config: RoutineExercise, exercise: Exercise, workouts: WorkoutLog[], routineId: string, settings: Settings): ActiveExercise {
+  let prescription = nextPrescription({ workouts, config, routineId });
+  if(config.homeLoad && config.progression==='double'){
+    const options=availableLoads(exercise,equipmentItems(settings));
+    const latest=lastLoad(workouts,exercise.id);
+    const measured=latest?.weightKg;
+    const en=settings.lang==='en';
+    let weight=prescription.weightKg??measured;
+    const pushing=prescription.reason?.key==='doubleWeight';
+    const fatigued=latest?.highEffort;
+    if(measured!==undefined&&weight!==undefined&&weight>measured&&!pushing)weight=measured;
+    if(pushing && measured!==undefined){
+      const next=options.find(([kg])=>kg>measured)?.[0];
+      weight=!fatigued && next!==undefined && next-measured<=(config.incrementKg??2.5)?next:measured;
+    }
+    if(weight!==undefined&&!options.some(([kg])=>kg===weight))weight=undefined;
+    const why=weight===undefined
+      ? (en?'Set a starting weight. Check inventory and handle weights.':'Calibre a carga. Confira o inventário e o peso das barras.')
+      : (en?'Check the suggested weight before starting.':'Confira a carga sugerida antes de começar.')+
+        (fatigued&&pushing?(en?' No increase after high effort.':' Sem aumento após esforço alto.'):'');
+    const held=pushing&&measured!==undefined&&weight===measured;
+    const reps=held&&config.targetReps?parseRepsRange(config.targetReps).max:prescription.reps;
+    prescription={...prescription,reps,weightKg:weight,reason:undefined,
+      why:why+(held&&!fatigued?(en?' No compatible increment.':' Sem incremento compatível.'):'')};
+  }
   const mainSets = prescription.mainSets;
   const isReps = exercise.mode === 'reps';
   const reps = isReps ? prescription.reps ?? (config.targetReps ? parseRepsRange(config.targetReps).min : undefined) : undefined;
@@ -750,13 +776,12 @@ export function TreinoGuiado() {
         }
 
         if (routine.exercises.length === 0) throw new Error(t('tg.emptyRoutine'));
+        const fetchedSettings = await getSettings();
         const exercises = routine.exercises.map((cfg) => {
           const exercise = exercisesMap.get(cfg.exerciseId);
           if (exercise === undefined) throw new Error(t('tg.missingExercise'));
-          return buildActiveExercise(cfg, exercise, workouts, routine.id);
+          return buildActiveExercise(cfg, exercise, workouts, routine.id, fetchedSettings);
         });
-
-        const fetchedSettings = await getSettings();
 
         start({
           dateISO: today,
@@ -950,6 +975,12 @@ export function TreinoGuiado() {
   if (currentEx === undefined) return null;
 
   const exData = exercisesMap?.get(currentEx.exerciseId);
+  const currentConfig=routinesMap?.get(active.routineId??'')?.exercises[active.currentIndex];
+  const homeMode = currentConfig?.exerciseId===currentEx.exerciseId&&currentConfig?.homeLoad;
+  const weights = exData&&homeMode?availableLoads(exData,equipmentItems(settings)):[];
+  const chosenWeight=currentEx.sets.find(s=>!s.done)?.weightKg??currentEx.sets[0]?.weightKg;
+  const setup=weights.find(([kg])=>kg===chosenWeight);
+  const previous=lastLoad(workouts??[],currentEx.exerciseId);
   const exName = currentEx.name ?? exData?.name ?? currentEx.exerciseId;
   const mode = currentEx.mode ?? exData?.mode;
   const isCardio = mode === 'cardio';
@@ -1032,7 +1063,7 @@ export function TreinoGuiado() {
 
           <p className="session-label">{t("ui.exercise")} {active.currentIndex + 1} de {totalExercises}</p>
           <div className="session-exercise-heading">
-            <h2 className="tg-ex-name" id="current-exercise-title">{exName}</h2>
+            <h2 key={currentEx.exerciseId} className="tg-ex-name" id="current-exercise-title">{exName}</h2>
             <button type="button" className="btn ghost session-guide-trigger" onClick={toggleGuide}
               aria-controls={guideId} aria-expanded={guideOpen}>
               {t('tg.exerciseGuide')}
@@ -1165,7 +1196,15 @@ export function TreinoGuiado() {
           )}
 
           {/* Calculadora de anilhas (G15) — só no modo reps com peso */}
-          {!isTimedMode && (
+          {!isTimedMode && homeMode && <div className="forge-strip">
+            {exData?.equipment.some(k=>/halter|dumbbell/i.test(k))&&<strong>{settings?.lang==='en'?'Per dumbbell':'Por halter'}</strong>}
+            {previous&&<span>{settings?.lang==='en'?'Last':'Anterior'} · {previous.weightKg} kg × {previous.reps??'—'}</span>}
+            {setup?.[1]&&<strong>{settings?.lang==='en'?'Each side':'Por lado'} · {setup[1]}</strong>}
+            {chosenWeight!==undefined&&!setup&&<p role="status">{settings?.lang==='en'?'Weight not confirmed in inventory':'Carga não confirmada no inventário'}</p>}
+            {!!weights.length&&<details><summary>{settings?.lang==='en'?'Available weights':'Cargas disponíveis'}</summary>
+              <p>{weights.map(([kg])=>kg).join(' · ')} kg</p></details>}
+          </div>}
+          {!isTimedMode && !homeMode && (
             <PlateCalc
               weightKg={currentEx.sets[0]?.weightKg}
               unit={unit}

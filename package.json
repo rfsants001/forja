@@ -6,6 +6,8 @@
   "description": "Forja — tracker de treino local-first, gamificado, dono dos seus dados. Melhor que o openGym.",
   "type": "module",
   "scripts": {
+    "desktop:windows": "pnpm build && node scripts/package-desktop.mjs win32-x64 && node scripts/windows-installer.mjs",
+    "desktop": "pnpm build && node scripts/package-desktop.mjs",
     "dev": "pnpm --filter @forja/web dev",
     "prestart": "pnpm --filter @forja/web build",
     "start": "node apps/server/src/index.mjs --local",
@@ -19,12 +21,15 @@
     "self-host:codex-probe": "node apps/server/src/codex-probe.mjs",
     "self-host:claude-login": "node apps/server/src/claude-login.mjs",
     "self-host:claude-probe": "node apps/server/src/claude-login.mjs --probe",
+    "test:week": "pnpm --filter @forja/web build && node scripts/check-week.mjs",
     "test:offline": "pnpm --filter @forja/web build && node scripts/check-offline.mjs"
   },
   "engines": {
     "node": ">=24"
   },
   "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "esbuild": "0.25.12",
     "playwright": "^1.65.1",
     "typescript": "^5.6.3"
   }

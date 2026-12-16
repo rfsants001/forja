@@ -1,3 +1,4 @@
+import { currentProfile, isMain, anyWorkout } from './training-profiles';
 import { UiError } from './ui-error';
 import { syncWrite } from '../db/sync-write';
 import type { Table } from 'dexie';
@@ -25,6 +26,7 @@ export type BackupMode = 'replace' | 'merge';
 const tableNames = Object.keys(backupTables) as TableName[];
 
 export interface ParsedBackup {
+  profile?: {id:string;name:string;venue:'home'|'gym'};
   version: 1 | 2;
   data: BackupData;
 }
@@ -78,6 +80,7 @@ const set = fields({
   effort: optional(fields({ rir: optNumber, rpe: optNumber })),
 });
 const settings = fields({
+  cycleStart: optional(date), cycleWeeks: optional(oneOf(4,6,8,10,12)),
   unit: optional(oneOf('kg', 'lb')), theme: optional(oneOf('dark', 'light', 'system')), defaultRestSec: optNumber,
   gymEquipment: optional(list(id)), trackEffort: optional(boolean), weekStartsOn: optional(oneOf(0, 1)), bodyWeightGoalKg: optNumber,
   equipmentInventory: optional(list(fields({ id, name: id,
@@ -93,7 +96,7 @@ const validRow: Record<TableName, (value: unknown) => boolean> = {
     secondaryMuscles: list(muscle), equipment: list(string), demo, instructions: optString, note: optString }),
   routines: fields({ id, name: id, categoryId: id, note: optString, createdAt: number, updatedAt: number,
     exercises: list(fields({ exerciseId: id, sets: integer, targetReps: optString, targetSec: optNumber, targetSecMax: optNumber, targetWeightKg: optNumber,
-      restSec: optNumber, progression: policy, incrementKg: optNumber, targetDistanceM: optNumber,
+      restSec: optNumber, homeLoad: optional((v)=>typeof v==="boolean"), progression: policy, incrementKg: optNumber, targetDistanceM: optNumber,
       targetSpeedKmh: optNumber, supersetGroup: optional(integer), trainingMaxKg: optNumber, trainingMaxIncrementKg: optNumber })) }),
   weekPlan: fields({ weekday, routineId: (value) => value === null || id(value) }),
   dayOverrides: fields({ dateISO: date, routine: (value) => value === null || id(value) }),
@@ -148,7 +151,23 @@ export function parseBackup(json: string): ParsedBackup {
     if (invalidIndex !== -1) throw new UiError('file.backupRow', [name, invalidIndex + 1]);
     data[name] = rows as Row[];
   }
-  return { version, data };
+  const p=parsed._meta.profile;
+  if(p===undefined)return {version,data};
+  if(!isRow(p)||!string(p.id)||!/^(main|[a-f0-9]{32})$/.test(p.id)||!string(p.name)||!p.name.trim()||p.name.length>40||
+    (p.venue!=='home'&&p.venue!=='gym'))throw new UiError('file.backupWrong');
+  return {version,data,profile:{id:p.id,name:p.name,venue:p.venue}};
+}
+
+export async function collisions({data}:ParsedBackup){
+  const result:string[]=[];
+  for(const name of tableNames){
+    const table=backupTables[name] as unknown as Table<Row>;
+    const key=table.schema.primKey.keyPath as string;
+    const keys=new Set(await table.toCollection().primaryKeys());
+    const count=data[name]?.filter(row=>keys.has(row[key])).length;
+    if(count)result.push(name+' × '+count);
+  }
+  return result.join(', ');
 }
 
 export async function exportAll(): Promise<string> {
@@ -156,7 +175,7 @@ export async function exportAll(): Promise<string> {
     const rows = await Promise.all(tableNames.map(async (name) => [name, await backupTables[name].toArray()] as const));
     return Object.fromEntries(rows);
   });
-  return JSON.stringify({ _meta: { app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: new Date().toISOString() }, data }, null, 2);
+  return JSON.stringify({ _meta: { app: BACKUP_APP, version: BACKUP_VERSION, profile:currentProfile(), exportedAt: new Date().toISOString() }, data }, null, 2);
 }
 
 export async function downloadBackup(): Promise<void> {
@@ -164,12 +183,13 @@ export async function downloadBackup(): Promise<void> {
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `forja-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = `forja-backup-${isMain?'':currentProfile().name.replace(/[^a-z0-9_-]/gi,'-')+'-'}${new Date().toISOString().slice(0, 10)}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 export async function restoreBackup({ data }: ParsedBackup, mode: BackupMode): Promise<Record<string, number>> {
+  if(anyWorkout())throw new Error("Treino em andamento");
   return syncWrite(tableNames, async () => {
     if (mode === 'replace' && await db.syncState.get('installation')) {
       throw new UiError('file.backupSync');

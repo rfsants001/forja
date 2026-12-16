@@ -24,13 +24,24 @@ const errors: Record<string, string> = {
   MODEL_UNAVAILABLE: 'coach.modelMissing', PROVIDER_BUSY: 'coach.busy', CURSOR_RESET: 'sync.cursorReset',
 };
 export function syncMessage(error: unknown, t: ReturnType<typeof useT>) {
+  if(error instanceof SyncError){
+    const reason:Record<string,string>={
+      PROFILE_DENIED:'Peça ao proprietário acesso ao perfil em Dispositivos.',
+      PROFILE_ARCHIVED:'Perfil arquivado no servidor. Solicite a restauração.',
+      PROFILE_LIMIT:'Limite de 64 perfis ativos. Arquive um em Dispositivos.',
+      AI_PERMISSION_REQUIRED:'O proprietário precisa liberar a IA em Dispositivos.',
+      AI_DAILY_LIMIT:'Cota diária de IA atingida. A renovação ocorre à meia-noite UTC.'
+    };
+    const message=reason[error.code];
+    if(message)return message;
+  }
   return t((error instanceof SyncError && errors[error.code]) || 'sync.error');
 }
 
 const records = ['routines', 'weekPlan', 'dayOverrides', 'categories', 'exercises', 'workouts'] as const;
 interface Invite { id: string; code: string; qr: string; url: string; expires: number }
 interface InviteStatus { name: string | null; approved: boolean; linked: boolean }
-type DeviceRow = SyncDevice & { lastSeen: number };
+type DeviceRow = SyncDevice & { lastSeen: number; daily:number; profiles:string[] };
 
 export function Dispositivos() {
   const t = useT();
@@ -40,6 +51,7 @@ export function Dispositivos() {
   const [notice, setNotice] = useState('');
   const [name, setName] = useState('');
   const [key, setKey] = useState('');
+  const [catalog,setCatalog]=useState<{id:string;name:string;archived?:boolean}[]>([]);
   const [roster, setRoster] = useState<DeviceRow[]>([]);
   const [invite, setInvite] = useState<Invite>();
   const [inviteStatus, setInviteStatus] = useState<InviteStatus>();
@@ -56,6 +68,7 @@ export function Dispositivos() {
   async function refresh() {
     const info = await sessionInfo();
     setSession(info);
+    setCatalog(info.device?.owner ? await api<typeof catalog>('/devices/catalog') : []);
     setRoster(info.device?.owner ? await api<DeviceRow[]>('/devices') : []);
   }
 
@@ -190,10 +203,35 @@ export function Dispositivos() {
         {session?.device?.owner && (
           <section className="card self-host-card">
             <h2>{t('sync.pairDevice')}</h2>
+            <details>
+              <summary>Perfis adicionais no servidor · {catalog.filter(p=>!p.archived).length}/64 ativos</summary>
+              <p className="hint">Arquivar pausa a sincronização em todos os dispositivos e preserva o histórico e as permissões.</p>
+              {catalog.map(p=><p key={p.id}>{p.name} · {p.id.slice(-6)} <button className="btn ghost" disabled={busy}
+                onClick={()=>{if(confirm((p.archived?'Restaurar ':'Arquivar ')+p.name+' no servidor?'))void run(async()=>{
+                  await post('/devices/archive',{id:p.id,archived:!p.archived});await refresh();
+                })}}>{p.archived?'Restaurar':'Arquivar'}</button></p>)}
+            </details>
+            <p className="hint">Após parear, autorize os perfis de leitura e escrita. A cota de IA conta tentativas, inclusive testes. Zero desativa o acesso. Revogar não apaga cópias locais.</p>
             <ul className="self-host-list">{roster.map((device) => (
               <li key={device.id}>
                 <div><strong>{device.name}</strong><p className="hint">{device.id === session.device?.id ? t('sync.thisDevice')
-                  : t('sync.lastSeen', [new Date(device.lastSeen).toLocaleString(document.documentElement.lang)])}</p></div>
+                  : t('sync.lastSeen', [new Date(device.lastSeen).toLocaleString(document.documentElement.lang)])}</p>
+                {!device.owner&&<details><summary>Permissões</summary>
+                  <form key={JSON.stringify([device.profiles,device.daily])} onSubmit={event=>{
+                    event.preventDefault();
+                    const data=new FormData(event.currentTarget);
+                    void run(async()=>{
+                      await post('/devices/'+device.id+'/access',{profiles:data.getAll('profiles'),daily:Number(data.get('daily'))});
+                      await refresh();setNotice('Permissões salvas.');
+                    });
+                  }}>
+                    {[{id:'main',name:'Principal'},...catalog].map(p=><label key={p.id}>
+                      <input type="checkbox" name="profiles" value={p.id} defaultChecked={device.profiles.includes(p.id)}/>
+                      {p.name} · {p.id.slice(-6)}</label>)}
+                    <label>IA por dia (UTC)<input name="daily" type="number" required min={0} max={1000} defaultValue={device.daily}/></label>
+                    <button className="btn" disabled={busy}>Salvar permissões</button>
+                  </form></details>}
+                </div>
                 {device.id !== session.device?.id && <button type="button" className="btn ghost" disabled={busy}
                   onClick={() => { if (confirm(t('sync.revokeConfirm', [device.name]))) void run(async () => {
                     await api('/devices/' + device.id, { method: 'DELETE' });

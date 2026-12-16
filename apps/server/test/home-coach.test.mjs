@@ -4,6 +4,7 @@ import { SEED_EXERCISES } from '../../web/src/db/seed-exercises.ts';
 import { eligiblePlanExercises, matchesPlanRole, planCandidates } from '../../web/src/lib/coach-catalog.ts';
 import { equipmentKey, exerciseRequirements, hasDumbbellPair, inventoryKeys, supportsEquipment } from '../../web/src/lib/equipment.ts';
 import { isCoachWorkingExercise } from '../../../packages/core/src/coach-exercises.ts';
+import { availableLoads,lastLoad } from '../../web/src/lib/home-load.ts';
 import { homeMovements, pairedDumbbellExercises } from '../../web/src/lib/home-exercises.ts';
 import { createCoach } from '../src/coach.mjs';
 import { exerciseIdentity } from '../src/week-programming.mjs';
@@ -211,4 +212,43 @@ test('a held-plate squat gives way to dumbbell squats and completed exercises fo
   assert(calf, 'legs keep a calf slot');
   assert(calf.reps >= 10 && calf.sets >= 3, JSON.stringify(calf));
   assert(plan.exercises.every(({ reps }) => reps > 6), JSON.stringify(plan.exercises));
+});
+
+test('six home full-body sessions rotate with a constant provider and adjust volume', async()=>{
+  const eligible=eligiblePlanExercises(catalog,inventory,'full',true,'home','advanced').filter(e=>matchesPlanRole(e,'full'));
+  const previous=[];
+  const coach=createCoach({id:'fixture',async listModels(){return {models:['fixture'],available:true}},
+    async generate(_model,_system,input){return {name:'Home',summary:'Full body',exercises:input.exercises.slice(0,3).map(({id})=>({exerciseId:id,sets:3,reps:8,restSec:90}))}}});
+  for(let variant=0;variant<6;variant++){
+    const exercises=planCandidates(eligible,names,[],new Set(previous.flatMap(p=>p.exercises.map(e=>e.exerciseId))),true);
+    const result=await coach.plan({model:'fixture',goal:'muscle',venue:'home',trainingLevel:'advanced',minutes:75,focus:'full',inventory,exercises,week:{role:'full',variant,days:6,previous}});
+    assert.equal(result.exercises.length,8);
+    assert(result.estimatedMinutes<=75);
+    const chosen=result.exercises.map(e=>eligible.find(x=>x.id===e.exerciseId));
+    assert(chosen.every(e=>e&&supportsEquipment(exerciseRequirements(e),available)));
+    assert(chosen.some(e=>['quads','glutes','hamstrings'].includes(e.primaryMuscle)));
+    assert(chosen.some(e=>['back','chest','shoulders','lats'].includes(e.primaryMuscle)));
+    assert(result.exercises.every(e=>e.sets<=2 && e.sets>=1));
+    if(variant%3===2)assert(result.exercises.every(e=>e.sets===1));
+    previous.push(result);
+  }
+  assert(new Set(previous.map(p=>p.exercises.map(e=>e.exerciseId).sort().join(','))).size>=4);
+});
+
+test('home loads allocate four matching plates per pair and include each handle',()=>{
+  const pair=homeMovements.get('home-supine-floor-press');
+  const single=homeMovements.get('home-single-arm-floor-press');
+  const kit=[{name:'barra de haltere',quantity:2,unitWeightKg:1.5},{name:'Anilhas',quantity:2,unitWeightKg:1.25}];
+  assert.deepEqual(availableLoads(pair,kit),[[1.5,'']]);
+  assert.deepEqual(availableLoads(single,kit),[[1.5,''],[4,'1 × 1.25 kg']]);
+  kit[1].quantity=4;
+  assert.deepEqual(availableLoads(pair,kit),[[1.5,''],[4,'1 × 1.25 kg']]);
+  assert.deepEqual(availableLoads(pair,inventory),[]);
+  assert.deepEqual(availableLoads(pair,[{name:'Par de halteres',quantity:1,unitWeightKg:8}]),[[8,'']]);
+});
+test('history ignores unfinished sets and retains effort across all working sets',()=>{
+  const previous=lastLoad([{dateISO:'2026-12-15',entries:[{exerciseId:'a',sets:[
+    {done:true,weightKg:8,effort:{rir:1}},{done:true,weightKg:7},{done:false,weightKg:9}]}]}],'a');
+  assert.equal(previous.weightKg,7);
+  assert.equal(previous.highEffort,true);
 });
