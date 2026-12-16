@@ -11,6 +11,7 @@ let calls=0;
 const server=createForjaServer({directory,origin,desktopToken:'test-only',coachProvider:{id:'ollama',
   async listModels(){return {models:['fixture'],available:true}},
   async generate(_,system,input){
+    if(input.choices)return {index:input.choices.indexOf('Barras para montar halteres')};
     calls++;
     assert.equal(input.week.days,6);
     assert.equal(input.venue,'home');
@@ -18,7 +19,7 @@ const server=createForjaServer({directory,origin,desktopToken:'test-only',coachP
   }
 }});
 const inventory = [
-  { id: 'dumbbells', name: 'barra de haltere (haltere customizado com anilhas)', quantity: 2 },
+  { id: 'dumbbells', name: 'barras curtas pra montar halteres', quantity: 2 },
   { id: 'ez', name: 'Barra W', quantity: 1 },
   { id: 'pullup', name: 'Barra fixa', quantity: 1 },
   { id: 'plates-3', name: 'Anilhas', quantity: 4, unitWeightKg: 3 },
@@ -80,6 +81,16 @@ try{
   assert.equal(await panel.evaluate(el=>getComputedStyle(el).animationName),'none');
   await page.emulateMedia({reducedMotion:'no-preference'});
   console.log('Rust theme, animated panels, local and system reduced motion: OK');
+  await page.goto(origin+'/perfil/equipamentos');
+  const field=page.locator('#inventory-name');
+  await field.fill('barras curtas pra montar halteres');
+  await page.locator('.inventory-assistant').getByText(/peso de cada barra vazia/).waitFor({timeout:8000});
+  await page.locator('.inventory-fields input').first().fill('2');
+  await page.getByText('Sugerir com IA',{exact:true}).click();
+  await page.getByText(/Sugestão da IA · Barras para montar halteres/).waitFor({timeout:8000});
+  await page.getByRole('button',{name:'Barras para montar halteres',exact:true}).click();
+  assert.equal(await page.locator('.inventory-fields input').first().inputValue(),'2');
+  console.log('Inventory suggestions and quantity OK');
   await page.evaluate(items=>new Promise((resolve,reject)=>{
     const request=indexedDB.open('forja');
     request.onsuccess=()=>{
@@ -94,6 +105,15 @@ try{
   await page.locator('button[aria-labelledby], #montar-treino button').first().waitFor();
   await page.getByRole('button',{name:'Segunda',exact:true}).click();
   assert.equal(await page.locator('.coach-day-card').count(),0);
+  await page.locator('select[aria-labelledby=coach-level-label]').selectOption('advanced');
+  for(const width of [1920,1024,390,320]){
+    await page.setViewportSize({width,height:1080});
+    await page.waitForTimeout(300);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow at '+width);
+    assert(await page.locator('.planner-grid input[type=checkbox]').first().evaluate(el=>el.parentElement.getBoundingClientRect().height<90));
+    if(process.env.FORJA_LAYOUT)await page.locator('#montar-treino form').screenshot({path:join(process.env.FORJA_LAYOUT,'layout-'+width+'.png')});
+  }
+  await page.setViewportSize({width:390,height:844});
   await page.getByText('Personalizar cada dia',{exact:true}).click();
   await page.locator('.coach-day-card').first().waitFor();
   await page.locator('label:has(input[value=split])').click();
@@ -101,7 +121,7 @@ try{
   await choose('split','full-body');
   assert.equal(await page.locator('.coach-split-preview').count(),0);
   await choose('goal','muscle');
-  await page.locator('.forge-options select').first().selectOption('6');
+  await page.locator('#coach-cycle').selectOption('6');
   await choose('level','advanced');
   await page.locator('input[aria-labelledby=coach-duration-label]').fill('75');
   await page.getByRole('button',{name:'Sábado',exact:true}).click();

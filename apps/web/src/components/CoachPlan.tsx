@@ -449,7 +449,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
     resetMultiPreview();
   }
 
-  const weeklyExtras = (multiMode||mode==='split')&&(<fieldset className="forge-options" disabled={busy}>
+  const weeklyExtras = (multiMode||mode==='split')&&(<fieldset className="forge-options planner-extras" disabled={busy}>
               <legend>{english?'Strength day extras':'Extras nos dias de musculação'}</legend>
               <label><input type="checkbox" checked={dailyArms} onChange={e=>{setDailyArms(e.target.checked);resetMultiPreview()}}/> {english?'Arms every day':'Braços todo dia'}</label>
               <label><input type="checkbox" checked={dailyCardio} onChange={e=>{setDailyCardio(e.target.checked);resetMultiPreview()}}/> {english?'Cardio every day':'Cardio todo dia'}</label>
@@ -457,7 +457,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
                 <option value="">{english?'None':'Nenhum'}</option>
                 {eligibleFull.map(ex=><option key={ex.id} value={ex.id}>{ex.name}</option>)}
               </select></label>
-              <p className="hint">{english?'One additional set per missing exercise. Arms alternate biceps and triceps. Review recovery before saving.':'Uma série extra por exercício ausente. Braços alterna bíceps e tríceps. Confira a recuperação antes de salvar.'}</p>
+              <p className="hint">{english?'One additional set per missing exercise. Arms alternate biceps and triceps. Review recovery before saving.':'Uma série extra por exercício ausente. A opção de braços alterna bíceps e tríceps. Confira a recuperação antes de salvar.'}</p>
             </fieldset>);
   const cardioControls = (multiMode||mode==='split')&&(usesDedicatedCardio||dailyCardio) && (
               <div className="coach-plan-fields coach-cardio-fields">
@@ -511,7 +511,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
       {mode === 'port' && <PortablePlanImport catalog={exercises ?? []} onBusyChange={setPortBusy} />}
       {mode !== 'port' && <form onSubmit={(event) => { event.preventDefault(); if (mode === 'reference') void generate(); }}>
         <fieldset className="coach-plan-inputs" disabled={busy}>
-          <div className="coach-plan-fields">
+          <div className="coach-plan-fields planner-grid">
             <label><span id="coach-venue-label">{t('coach.venue')}</span><select aria-labelledby="coach-venue-label" value={venue}
               onChange={(event) => { setVenue(event.target.value as PlanVenue); resetPreview(); resetMultiPreview(); }}>
               <option value="home">{t('coach.venue.home')}</option>
@@ -536,11 +536,13 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
                 {(['full', 'upper', 'lower'] as const).map((value) => <option key={value} value={value}>{t('coach.focus.' + value)}</option>)}
               </select></label>
             )}
-            <div className="forge-options">
-              <label><input type="checkbox" checked={progress&&(!(multiMode||mode==='split')||(!light&&checkIn!=='tired'))} disabled={(multiMode||mode==='split')&&(light||checkIn==='tired')} onChange={e=>setProgress(e.target.checked)} /> {english?'Double progression for weighted movements':'Progressão dupla com carga'}</label>
-              <p className="hint">{english?'Reps first, then weight. Check the target before lifting.':'Primeiro repetições, depois carga. Confirme a meta antes de treinar.'}</p>
+            <label><span id="coach-duration-label">{t('coach.minutes')}</span><input type="number" required min={15} max={90} value={minutes || ''}
+              aria-labelledby="coach-duration-label" aria-describedby="coach-duration-help"
+              onChange={(event) => { setMinutes(Number(event.target.value)); resetPreview(); resetMultiPreview(); }} />
+              <button type="button" className="btn ghost" onClick={()=>{setMinutes(20);setTrainingLevel('beginner');resetPreview();resetMultiPreview()}}>{english?'20 min · 4 movements':'20 min · 4 movimentos'}</button>
+              <span className="hint" id="coach-duration-help">{t('coach.sessionDurationHelp')}</span></label>
               {mode==='split'&&<label>{english?'Track cycle from today':'Acompanhar ciclo a partir de hoje'}
-                <select value={cycle} onChange={e=>setCycle(Number(e.target.value))}>
+                <select id="coach-cycle" value={cycle} onChange={e=>setCycle(Number(e.target.value))}>
                   <option value={0}>{english?'Keep current settings':'Manter configuração atual'}</option>
                   {[4,6,8,10,12].map(n=><option key={n} value={n}>{n} {english?'weeks':'semanas'}</option>)}
                 </select></label>}
@@ -549,13 +551,11 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
                   <option value="normal">{english?'Normal':'Normal'}</option>
                   <option value="tired">{english?'Tired · reduce sets':'Cansaço · reduzir séries'}</option>
                 </select></label>}
+            <div className="forge-options">
+              <div className="planner-progress"><label><input type="checkbox" checked={progress&&(!(multiMode||mode==='split')||(!light&&checkIn!=='tired'))} disabled={(multiMode||mode==='split')&&(light||checkIn==='tired')} onChange={e=>setProgress(e.target.checked)} /> {english?'Double progression for weighted movements':'Progressão dupla com carga'}</label>
+              <p className="hint">{english?'Reps first, then weight. Check the target before lifting.':'Primeiro repetições, depois carga. Confirme a meta antes de treinar.'}</p></div>
               {(multiMode||mode==="split")&&<label><input type="checkbox" checked={light} onChange={e=>{setLight(e.target.checked);resetMultiPreview()}} /> {english?'Lighter week · one set per movement':'Semana leve · uma série por exercício'}</label>}
             </div>
-            <label><span id="coach-duration-label">{t('coach.minutes')}</span><input type="number" required min={15} max={90} value={minutes || ''}
-              aria-labelledby="coach-duration-label" aria-describedby="coach-duration-help"
-              onChange={(event) => { setMinutes(Number(event.target.value)); resetPreview(); resetMultiPreview(); }} />
-              <button type="button" className="btn ghost" onClick={()=>{setMinutes(20);setTrainingLevel('beginner');resetPreview();resetMultiPreview()}}>{english?'20 min · 4 movements':'20 min · 4 movimentos'}</button>
-              <span className="hint" id="coach-duration-help">{t('coach.sessionDurationHelp')}</span></label>
           </div>
           <div className="coach-inventory-choice">
             {venue === 'home' ? <span className="hint">{inventory.length
@@ -585,7 +585,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
                 <div><span className="coach-step">01</span><h3 id="coach-source-days-title">{t('coach.trainingDays')}</h3></div>
                 <span className="coach-day-count">{t(sourceWeekdays.size === 1 ? 'coach.oneDaySelected' : 'coach.daysSelected', [sourceWeekdays.size])}</span>
               </div>
-              <p className="hint">{t('coach.chooseDaysHelp')}</p>
+              <p className="hint">{automaticFull?(english?'Select the days for your full-body sessions.':'Marque os dias para treinar o corpo inteiro.'):t('coach.chooseDaysHelp')}</p>
               <WeekdayPicker labelledBy="coach-source-days-title" selected={sourceWeekdays} onToggle={(day) => {
                 setSourceDays((previous) => ({ ...previous, [day]: previous[day] ? undefined : { key: 'new' } }));
                 resetPreview(); resetMultiPreview();
@@ -596,7 +596,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
               reference={reference} onReading={setReadingReference}
               onChange={(value) => { setReference(value); resetPreview(); resetMultiPreview(); }}
               onItems={onFileItems} />
-            {sourceWeekdays.size>0&&focus==='full'&&<label className="hint"><input type="checkbox" checked={manualDays} onChange={e=>{setManualDays(e.target.checked);resetMultiPreview()}}/> {english?'Customize each day':'Personalizar cada dia'}</label>}
+            {sourceWeekdays.size>0&&focus==='full'&&<label className="manual-days"><input type="checkbox" checked={manualDays} onChange={e=>{setManualDays(e.target.checked);resetMultiPreview()}}/> {english?'Customize each day':'Personalizar cada dia'}</label>}
             {sourceWeekdays.size > 0 && !automaticFull && <fieldset className="coach-plan-inputs coach-schedule-card" disabled={busy}>
               <legend className="sr-only">{t('coach.sourceSchedule')}</legend>
               <div className="coach-schedule-heading"><div><span className="coach-step">02</span>

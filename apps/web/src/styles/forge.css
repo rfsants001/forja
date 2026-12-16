@@ -106,3 +106,46 @@ html[data-motion=off] *,html[data-motion=off] *::before,html[data-motion=off] *:
 .training-profiles :is(input,select){max-width:100%;min-width:0}
 .training-profiles>button{justify-self:start}
 @media(prefers-reduced-motion:no-preference){html:not([data-motion=off]) :is(.profile-switch,.profile-entry){animation:forge-enter .24s ease-out}}
+
+.inventory-assistant{border-inline-start:3px solid var(--accent);padding:10px 12px;min-width:0}
+.inventory-assistant .self-host-actions{flex-wrap:wrap;margin-block:8px}
+.inventory-assistant .btn{white-space:normal;overflow-wrap:anywhere}
+@media(prefers-reduced-motion:no-preference){html:not([data-motion=off]) .inventory-assistant{animation:inventory-in .18s ease-out}}
+@keyframes inventory-in{from{opacity:0;transform:translateY(-4px)}}
+
+#montar-treino form{container-type:inline-size;gap:14px}
+#montar-treino .planner-grid,
+#montar-treino .planner-extras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+#montar-treino :is(.planner-grid,.planner-extras) label{min-width:0;gap:6px}
+#montar-treino :is(.planner-grid,.planner-extras) :is(select,input:not([type=checkbox])){width:100%;min-width:0;min-height:42px}
+#montar-treino .planner-grid .forge-options{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px;border-top:1px solid var(--border);padding-top:12px}
+#montar-treino .planner-progress p{margin:4px 0 0 28px}
+#montar-treino .forge-options label:has(input[type=checkbox]),#montar-treino .manual-days{
+ display:flex;align-items:center;gap:10px;min-height:36px;cursor:pointer;line-height:1.35}
+#montar-treino :is(.forge-options,.manual-days) input[type=checkbox]{flex:0 0 18px;width:18px;height:18px;margin:0;accent-color:var(--accent)}
+#montar-treino .planner-extras{border:1px solid var(--border);border-radius:8px;padding:12px 16px 16px;margin:0;min-width:0;grid-template-columns:1fr 1fr minmax(0,1.5fr);align-items:center}
+#montar-treino .planner-extras legend{padding:0 8px;font-weight:700;font-size:14px}
+#montar-treino .planner-extras p{grid-column:1/-1;margin:0}
+#montar-treino .planner-grid button{font-size:14px;min-height:34px;padding:6px 12px}
+#montar-treino .coach-inventory-choice{margin-top:14px}
+@container(max-width:800px){
+ #montar-treino .planner-grid,#montar-treino .planner-extras{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #montar-treino .planner-extras label:has(select){grid-column:1/-1}
+}
+@container(max-width:540px){
+ #montar-treino .planner-grid,#montar-treino .planner-extras{grid-template-columns:minmax(0,1fr);gap:12px}
+ #montar-treino .planner-extras{padding:10px}
+ #montar-treino .planner-grid .forge-options{gap:8px}
+}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-motion=off]) #montar-treino :is(.planner-extras,.coach-cardio-fields,.manual-days){animation:forge-enter .22s ease-out}
+}
+
+#montar-treino .planner-grid .forge-options{align-items:start}
+@container(max-width:560px){
+ #montar-treino .coach-day-picker{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+ #montar-treino .coach-day-toggle{white-space:nowrap;gap:4px;padding-inline:2px;font-size:12px}
+}
+@container(max-width:275px){
+ #montar-treino .coach-day-toggle{flex-direction:column;gap:3px}
+}

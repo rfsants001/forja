@@ -19,7 +19,7 @@ Section
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
   CreateShortcut "$SMPROGRAMS\Forja.lnk" "$INSTDIR\Forja.exe" "" "$INSTDIR\resources\app\forja.ico" 0
   WriteRegStr HKCU "${KEY}" "DisplayName" "Forja"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.2.3"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.2.4"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Forja.exe"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Desinstalar.exe"'

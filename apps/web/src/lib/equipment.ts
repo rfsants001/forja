@@ -46,6 +46,7 @@ export function equipmentKey(value: string): string {
   if (name === 'barras') return 'barra';
   const withoutWeight = name.replace(weightSuffix, '');
   const withoutCount = withoutWeight.replace(countPrefix, '').trim();
+  if(handlePattern.test(withoutCount))return 'halter';
   return aliases.get(name) ?? aliases.get(withoutWeight) ?? aliases.get(withoutCount)
     ?? aliases.get(withoutCount.replace(weightSuffix, '')) ?? name;
 }
@@ -65,9 +66,32 @@ export function unitsPerItem(value: string): number {
   return words[name.split(' ')[0] ?? ''] ?? 1;
 }
 
+const handlePattern=/^(?:barras?(?: curtas?)? (?:de|pra|para|p) (?:montar |montagem de )?halter(?:e|es)?|dumbbell handles?)$/;
+
+export function equipmentNames(english=false){
+  const pt=['Barra reta','Barra W','Barra hexagonal','Barra fixa','Anilhas','Halteres','Polia','Máquina','Smith machine','Peso corporal','Elástico','Kettlebell','Banco','Banco inclinado','Banco regulável','Banco declinado','Rack','Paralelas','Discos deslizantes','Apoio de flexão','Mochila','Esteira','Bicicleta ergométrica','Elíptico','Remo ergométrico'];
+  return [...EQUIP_FILTERS.map(({terms},i)=>{
+    const label=english?terms[terms.length-1]!:pt[i]!;
+    return {label:label[0]!.toUpperCase()+label.slice(1),terms:[...terms]};
+  }),{label:english?'Dumbbell handles':'Barras para montar halteres',terms:['barra curta','barras curtas','barra de haltere','barras de halteres','dumbbell handles','montar halteres']}];
+}
+
+export function suggestEquipment(value:string,english=false){
+  const query=normalizeExName(value).replace(countPrefix,'');
+  if(query.length<2)return [];
+  const options=equipmentNames(english);
+  const match=recognizedEquipment(value);
+  if(match)return [dumbbellHandle(value)?options.at(-1)!.label:options[EQUIP_FILTERS.indexOf(match)]!.label];
+  const words=query.split(' ').filter(w=>w.length>2&&!['para','pra','com'].includes(w));
+  return options.map(({label,terms})=>({label,score:Math.max(...terms.map(term=>
+    term.startsWith(query)?100:words.filter(w=>term.split(' ').some(part=>part.startsWith(w))).length))}))
+    .filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,4).map(x=>x.label);
+}
+
 /** Handles become loadable dumbbells only with registered plates. */
 export function dumbbellHandle(name: string): boolean {
-  return /\b(?:barras? de halter(?:e|es)?|dumbbell handles?)\b/.test(normalizeExName(name));
+  return handlePattern.test(normalizeExName(name.replace(/\([^)]*\)/g,' ')).replace(countPrefix,'').replace(weightSuffix,''))
+    || /\b(?:barras? de halter(?:e|es)?|dumbbell handles?)\b/.test(normalizeExName(name));
 }
 
 export function equipmentItems(settings?: Settings): EquipmentItem[] {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SEED_EXERCISES } from '../../web/src/db/seed-exercises.ts';
 import { eligiblePlanExercises, matchesPlanRole, planCandidates } from '../../web/src/lib/coach-catalog.ts';
-import { equipmentKey, exerciseRequirements, hasDumbbellPair, inventoryKeys, supportsEquipment } from '../../web/src/lib/equipment.ts';
+import { equipmentNames, suggestEquipment, recognizedEquipment, equipmentKey, exerciseRequirements, hasDumbbellPair, inventoryKeys, supportsEquipment } from '../../web/src/lib/equipment.ts';
 import { isCoachWorkingExercise } from '../../../packages/core/src/coach-exercises.ts';
 import { availableLoads,lastLoad } from '../../web/src/lib/home-load.ts';
 import { homeMovements, pairedDumbbellExercises } from '../../web/src/lib/home-exercises.ts';
@@ -251,4 +251,16 @@ test('history ignores unfinished sets and retains effort across all working sets
     {done:true,weightKg:8,effort:{rir:1}},{done:true,weightKg:7},{done:false,weightKg:9}]}]}],'a');
   assert.equal(previous.weightKg,7);
   assert.equal(previous.highEffort,true);
+});
+
+test('short dumbbell handles require plates and registration suggestions are valid',()=>{
+  const name='barras curtas pra montar halteres';
+  const pair={id:'pair',name,quantity:2};
+  assert.equal(equipmentKey(name),'halter');
+  assert.equal(equipmentKey('2 barras curtas para montar halteres'),'halter');
+  assert.equal(hasDumbbellPair([pair]),false);
+  assert.equal(hasDumbbellPair([pair,{id:'plates',name:'Anilhas',quantity:4}]),true);
+  assert.equal(suggestEquipment(name)[0],'Barras para montar halteres');
+  assert(suggestEquipment('barras curt').includes('Barras para montar halteres'));
+  for(const en of [true,false])for(const {label} of equipmentNames(en))assert(recognizedEquipment(label),label);
 });

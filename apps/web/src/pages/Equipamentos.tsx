@@ -6,7 +6,8 @@ import { ArrowLeft, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { EquipmentItem } from '@forja/core';
 import { db, uid } from '../db/db';
 import { getSettings, updateSettings } from '../db/repo';
-import { equipmentItems, equipmentKey, recognizedEquipment, unitsPerItem } from '../lib/equipment';
+import { api, post } from '../lib/sync-client';
+import { equipmentNames, suggestEquipment, dumbbellHandle, equipmentItems, equipmentKey, recognizedEquipment, unitsPerItem } from '../lib/equipment';
 import { useT } from '../lib/i18n';
 import '../styles/self-host.css';
 
@@ -28,9 +29,35 @@ export function Equipamentos() {
   const unlocked=useMemo(()=>eligiblePlanExercises(catalog??[],items,'full',true,'home'),[catalog,items]);
   const number = new Intl.NumberFormat(settings?.lang === 'en' ? 'en' : 'pt-BR', { maximumFractionDigits: 6 });
 
+  const en=settings?.lang==='en';
+  const [asking,setAsking]=useState(false);
+  const [suggestion,setSuggestion]=useState('');
+  const [hint,setHint]=useState('');
+  const suggestions=[...new Set([suggestion,...suggestEquipment(name,en)].filter(label=>label&&label!==name))];
+  function changeName(value:string){
+    setName(value);setError('');setSuggestion('');setHint('');
+  }
+  async function askCoach(){
+    const original=name;
+    setAsking(true);setHint('');setSuggestion('');
+    try{
+      const info=await api<{id:string;selectedModel:string;models:string[]}>('/coach/providers');
+      const model=info.selectedModel||info.models[0];
+      if(!model)throw new Error();
+      const choices=equipmentNames(en).map(x=>x.label);
+      const {index}=await post<{index:number}>('/coach/equipment',{provider:info.id,model,name:original.trim(),choices});
+      if(input.current?.value!==original)return;
+      const label=choices[index];
+      if(label){setSuggestion(label);setHint((en?'AI suggestion · ':'Sugestão da IA · ')+label)}
+      else setHint(en?'Describe the equipment in more detail.':'Descreva o equipamento com mais detalhes.');
+    }catch{
+      if(input.current?.value===original)setHint(en?'Check your AI connection and quota.':'Confira a conexão e a cota de IA. As sugestões locais continuam disponíveis.');
+    }finally{setAsking(false)}
+  }
+
   function edit(item?: EquipmentItem) {
     setEditing(item?.id);
-    setName(item?.name ?? '');
+    changeName(item?.name ?? '');
     setQuantity(item ? String(item.quantity ?? '') : '1');
     setUnitWeight(item?.unitWeightKg === undefined ? '' : String(item.unitWeightKg));
     setError('');
@@ -48,7 +75,7 @@ export function Equipamentos() {
         const current = equipmentItems(await getSettings());
         const key = newItem && equipmentKey(newItem.name);
         if (key === 'barra') { setError(t('inventory.barType')); return; }
-        if (newItem && (!key || current.some((item) => item.id !== oldId && equipmentKey(item.name) === key
+        if (newItem && (!key || current.some((item) => item.id !== oldId && equipmentKey(item.name) === key && dumbbellHandle(item.name)===dumbbellHandle(newItem.name)
           && item.unitWeightKg === newItem.unitWeightKg))) {
           setError(t(key ? 'inventory.duplicate' : 'inventory.invalid'));
           return;
@@ -111,6 +138,7 @@ export function Equipamentos() {
                   <span><strong>{item.name}</strong>
                     <small className="hint">{item.quantity === undefined ? t('inventory.quantityUnknown') : t('inventory.quantityValue', [item.quantity])}
                       {unit && ' · ' + unit}</small>
+                    {dumbbellHandle(item.name)&&!items.some(i=>equipmentKey(i.name)==='anilha')&&<small className="hint">{en?'Add plates to use these handles.':'Cadastre anilhas para usar as barras como halteres.'}</small>}
                     {recognized && <small className="hint">{t('inventory.recognizedAs', [t(recognized.key)])}</small>}
                     {equipmentKey(item.name) === 'barra' ? <small className="hint">{t('inventory.barType')}</small>
                       : !recognized && <small className="feedback error">{t('inventory.unrecognized')}</small>}
@@ -130,7 +158,19 @@ export function Equipamentos() {
           <label htmlFor="inventory-name">{t('inventory.name')}</label>
           <p className="hint" id="inventory-examples">{t('inventory.examples')}</p>
           <input ref={input} id="inventory-name" type="text" value={name} maxLength={80} required
-            aria-describedby="inventory-examples" disabled={busy} onChange={(event) => { setName(event.target.value); setError(''); }} />
+            aria-describedby="inventory-examples" disabled={busy} onChange={(event) => changeName(event.target.value)} />
+          {name.trim().length>=2&&<div className="inventory-assistant">
+            <strong>{en?'Assistant':'Assistente'}</strong>
+            <p className="hint" aria-live="polite">{hint||(dumbbellHandle(name)
+              ?en?'Dumbbell handles · Enter the empty weight per handle.':'Barras para montar halteres · Informe o peso de cada barra vazia.'
+              :recognizedEquipment(name)?(en?'Recognized · ':'Reconhecido · ')+t(recognizedEquipment(name)!.key)
+              :en?'Choose a name or ask AI.':'Escolha um nome ou consulte a IA.')}</p>
+            <div className="self-host-actions">
+              {suggestions.map(label=><button type="button" className="btn ghost" key={label} disabled={busy} onClick={()=>{changeName(label);input.current?.focus()}}>{label}</button>)}
+              <button type="button" className="btn" disabled={busy||asking} onClick={()=>void askCoach()}>{asking?'…':en?'Ask AI':'Sugerir com IA'}</button>
+            </div>
+            <small className="hint">{en?'AI sends the name and catalog to your provider and uses one request.':'A consulta envia o nome e as opções ao provedor configurado e usa uma solicitação.'}</small>
+          </div>}
           <div className="inventory-fields">
             <label>{t('inventory.quantity')}
               <input type="number" min={1} max={999} step={1} value={quantity} required disabled={busy}
