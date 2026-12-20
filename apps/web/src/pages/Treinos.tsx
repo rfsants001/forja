@@ -1,3 +1,4 @@
+import { AgendaHistory } from '../components/AgendaHistory';
 import { useLang, useT } from '../lib/i18n';
 import '../styles/setup.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -521,6 +522,7 @@ export function Treinos() {
         <div className="card">
         <h2 className="section-title panel-title" id="plan-week">
           <CalendarDays size={16} aria-hidden />{t("workouts.weekPlan")}</h2>
+        <AgendaHistory en={settings?.lang==='en'}/>
 
         {totalRoutines === 0 ? (
           <p className="hint" style={{ textAlign: 'center', paddingBottom: 12 }}>{t("workouts.createFirst")}</p>

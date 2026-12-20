@@ -262,6 +262,11 @@ export interface EquipmentItem {
 
 /** Preferências do usuário. */
 export interface Settings {
+  pinnedExercises?: string[];
+  avoidedExercises?: string[];
+  shareReference?: boolean;
+  shareInventory?: boolean;
+  shareWeight?: boolean;
   unit: Unit;
   defaultRestSec: number;
   theme: 'dark' | 'light' | 'system';

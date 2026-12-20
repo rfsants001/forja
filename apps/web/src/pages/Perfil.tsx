@@ -26,7 +26,8 @@ import {
 import type { ImportResult } from '../lib/importers';
 import { OfflinePanel } from '../components/OfflinePanel';
 import { PortablePlanImportDialog } from '../components/PortablePlanImport';
-import { downloadPlan, importPlan, printPlan } from '../lib/plan-share';
+import { protectedFile, unlockBackup } from '../lib/backup-envelope';
+import { downloadPlan, importPlan, printPlan, shareSelection } from '../lib/plan-share';
 
 // ---------------------------------------------------------------------------
 // Utilitários
@@ -595,6 +596,23 @@ function SeusDadosSection() {
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const [pending, setPending] = useState<{ name: string; conflicts:string; backup: ParsedBackup } | null>(null);
+  const [protect,setProtect]=useState(true);
+  const [secret,setSecret]=useState('');
+  const [repeat,setRepeat]=useState('');
+  const [locked,setLocked]=useState<{name:string;json:string}>();
+  const [password,setPassword]=useState('');
+  const english=document.documentElement.lang==='en';
+  async function openProtected(){
+    if(!locked||!password)return;
+    setStatus('busy');
+    try{
+      const backup=parseBackup(await unlockBackup(locked.json,password));
+      setPending({name:locked.name,backup,conflicts:await collisions(backup)});
+      setLocked(undefined);setStatus('idle');setFeedback(null);
+    }catch{
+      showFeedback(english?'Incorrect password or damaged file.':'Senha incorreta ou arquivo danificado.','error');
+    }finally{setPassword('')}
+  }
   const [replacing, setReplacing] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const importButton = useRef<HTMLButtonElement>(null);
@@ -609,7 +627,8 @@ function SeusDadosSection() {
   async function handleExport() {
     setStatus('busy');
     try {
-      await downloadBackup();
+      await downloadBackup(protect?secret:undefined);
+      setSecret('');setRepeat('');
       showFeedback(t('ui.backupExported'), 'ok');
     } catch (err) {
       showFeedback(
@@ -629,7 +648,10 @@ function SeusDadosSection() {
     setFeedback(null);
     setReplacing(false);
     try {
-      const backup=parseBackup(await file.text());
+      setLocked(undefined);setPassword('');
+      const json=await file.text();
+      if(protectedFile(json)){setLocked({name:file.name,json});setStatus('idle');return}
+      const backup=parseBackup(json);
       setPending({name:file.name,backup,conflicts:await collisions(backup)});
       setStatus('idle');
     } catch (err) {
@@ -664,11 +686,29 @@ function SeusDadosSection() {
           <strong style={{ color: 'var(--text)' }}>{t("perf.localFirstStrong")}</strong>{t("ui.backupExplainer")}</p>
       </div>
 
+      <fieldset className="review-choice" disabled={status==='busy'}>
+        <legend>{english?'Backup protection':'Proteção do backup'}</legend>
+        <label><input type="checkbox" checked={protect} onChange={e=>{setProtect(e.target.checked);setSecret('');setRepeat('')}}/>
+          {english?'Protect with password':'Proteger com senha'}</label>
+        {protect?<><p className="hint">{english?'At least 12 characters. A lost password cannot be recovered.':'Use pelo menos 12 caracteres. Guarde a senha, pois ela não pode ser recuperada.'}</p>
+          <div className="review-columns">
+            <label>{english?'Backup password':'Senha do backup'}<input type="password" autoComplete="new-password" value={secret} onChange={e=>setSecret(e.target.value)}/></label>
+            <label>{english?'Repeat password':'Repetir senha'}<input type="password" autoComplete="new-password" value={repeat} onChange={e=>setRepeat(e.target.value)}/></label>
+          </div>
+          {repeat&&secret!==repeat&&<small role="status">{english?'Passwords do not match':'As senhas são diferentes'}</small>}
+          {!globalThis.crypto?.subtle&&<p role="alert">{english?'Open via HTTPS or localhost.':'Acesse por HTTPS ou localhost para usar a proteção.'}</p>}
+        </>:<p role="alert">{english?'Anyone with the file can read your workouts, weight and measurements.':'Quem tiver o arquivo poderá ler seus treinos, peso e medidas.'}</p>}
+      </fieldset>
+      {locked&&<fieldset className="review-choice" disabled={status==='busy'}><legend>{locked.name}</legend>
+        <label>{english?'Password to restore':'Senha para restaurar'}<input type="password" autoComplete="off" value={password} onChange={e=>setPassword(e.target.value)}/></label>
+        <button type="button" className="btn" disabled={!password} onClick={()=>void openProtected()}>{english?'Unlock backup':'Desbloquear backup'}</button>
+        <button type="button" className="btn ghost" onClick={()=>{setPassword('');setLocked(undefined)}}>{english?'Cancel':'Cancelar'}</button>
+      </fieldset>}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
         {/* Exportar */}
         <button
           className="btn"
-          disabled={status === 'busy'}
+          disabled={status === 'busy'||(protect&&(!globalThis.crypto?.subtle||secret.trim().length<12||secret!==repeat))}
           onClick={() => { void handleExport(); }}
           style={{ flex: '1 1 auto' }}
         >
@@ -948,6 +988,10 @@ function CompartilharPlanoSection() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<'idle' | 'busy' | 'ok' | 'error'>('idle');
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [notes,setNotes]=useState(false);
+  const [all,setAll]=useState(false);
+  const language=document.documentElement.lang==='en';
+  const selection=useLiveQuery(()=>shareSelection({notes,all}),[notes,all]);
   const [replacePlanDays, setReplacePlanDays] = useState(false);
 
   function showFeedback(msg: string, type: 'ok' | 'error') {
@@ -959,7 +1003,7 @@ function CompartilharPlanoSection() {
   async function handleExport() {
     setStatus('busy');
     try {
-      await downloadPlan();
+      await downloadPlan({notes,all});
       showFeedback(t('ui.planExported'), 'ok');
     } catch (err) {
       showFeedback(errorMessage(err, t, 'ui.exportError'), 'error');
@@ -969,7 +1013,7 @@ function CompartilharPlanoSection() {
   async function handlePrint() {
     setStatus('busy');
     try {
-      await printPlan();
+      await printPlan({notes,all});
       setStatus('idle');
     } catch (err) {
       showFeedback(errorMessage(err, t, 'file.printWindow'), 'error');
@@ -1001,6 +1045,16 @@ function CompartilharPlanoSection() {
         <Share2 size={15} style={{ opacity: 0.6, flexShrink: 0 }} />
         <p className="hint" style={{ lineHeight: 1.5 }}>{t("perf.shareHint")}</p>
       </div>
+      <fieldset className="review-choice" disabled={status==='busy'}>
+        <legend>{language?'File and PDF preview':'Prévia do arquivo e do PDF'}</legend>
+        <label><input type="checkbox" checked={all} onChange={event=>setAll(event.target.checked)}/>{language?'Include unscheduled routines':'Incluir rotinas fora da semana'}</label>
+        <label><input type="checkbox" checked={notes} onChange={event=>setNotes(event.target.checked)}/>{language?'Include routine and set notes':'Incluir notas das rotinas e dos movimentos'}</label>
+        <p className="hint" role="status">{selection?.routines.length??0} {language?'routines':'rotinas'} · {notes?(language?'With notes':'Com notas'):(language?'No notes':'Sem notas')}</p>
+        {selection?.routines.length?<details><summary>{language?'Check selection':'Conferir seleção'}</summary>
+          {selection.routines.map(r=><p key={r.id}>{r.name} · {r.exercises.length} {language?'movements':'movimentos'}
+            {notes&&[r.note,...r.exercises.map(x=>x.note)].filter(Boolean).map((n,i)=><small style={{display:'block'}} key={i}>{n}</small>)}</p>)}</details>:
+          <p className="hint">{language?'Schedule a routine or include other routines.':'Agende uma rotina ou inclua as que estão fora da semana.'}</p>}
+      </fieldset>
 
       <label className="starter-replace">
         <input type="checkbox" checked={replacePlanDays} onChange={(event) => setReplacePlanDays(event.target.checked)} />{t("ui.replacePlanDays")}</label>
@@ -1008,7 +1062,7 @@ function CompartilharPlanoSection() {
         <button
           className="btn"
           style={{ flex: '1 1 auto' }}
-          disabled={status === 'busy'}
+          disabled={status === 'busy'||!selection?.routines.length}
           onClick={() => { void handleExport(); }}
         >
           <Download size={15} />{t("perf.exportPlan")}</button>
@@ -1031,14 +1085,14 @@ function CompartilharPlanoSection() {
         <button
           className="btn ghost"
           style={{ flex: '1 1 auto' }}
-          disabled={status === 'busy'}
+          disabled={status === 'busy'||!selection?.routines.length}
           onClick={() => { void handlePrint(); }}
         >
           <Printer size={15} />{t("perf.printPlan")}</button>
       </div>
 
       <p className="hint" style={{ marginTop: 10 }}>
-        {t('ui.printHint')}</p>
+        {language?'Choose Save as PDF in the print dialog.':'Escolha Salvar como PDF no diálogo de impressão.'}</p>
 
       {feedback !== null && (
         <p

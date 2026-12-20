@@ -1,3 +1,4 @@
+import { lockBackup } from './backup-envelope';
 import { currentProfile, isMain, anyWorkout } from './training-profiles';
 import { UiError } from './ui-error';
 import { syncWrite } from '../db/sync-write';
@@ -80,6 +81,8 @@ const set = fields({
   effort: optional(fields({ rir: optNumber, rpe: optNumber })),
 });
 const settings = fields({
+  pinnedExercises: optional(list(id)), avoidedExercises: optional(list(id)),
+  shareReference: optional(boolean), shareInventory: optional(boolean), shareWeight: optional(boolean),
   cycleStart: optional(date), cycleWeeks: optional(oneOf(4,5,6,7,8,10,12)), cycleRoutineIds: optional(list(id)),
   unit: optional(oneOf('kg', 'lb')), theme: optional(oneOf('dark', 'light', 'system')), defaultRestSec: optNumber,
   gymEquipment: optional(list(id)), trackEffort: optional(boolean), weekStartsOn: optional(oneOf(0, 1)), bodyWeightGoalKg: optNumber,
@@ -178,22 +181,24 @@ export async function exportAll(): Promise<string> {
   return JSON.stringify({ _meta: { app: BACKUP_APP, version: BACKUP_VERSION, profile:currentProfile(), exportedAt: new Date().toISOString() }, data }, null, 2);
 }
 
-export async function downloadBackup(): Promise<void> {
-  const json = await exportAll();
+export async function downloadBackup(password?:string): Promise<void> {
+  const original=await exportAll();
+  const json=password===undefined?original:await lockBackup(original,password);
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = `forja-backup-${isMain?'':currentProfile().name.replace(/[^a-z0-9_-]/gi,'-')+'-'}${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = `forja-backup-${password?'protegido-':isMain?'':currentProfile().name.replace(/[^a-z0-9_-]/gi,'-')+'-'}${new Date().toISOString().slice(0, 10)}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 export async function restoreBackup({ data }: ParsedBackup, mode: BackupMode): Promise<Record<string, number>> {
   if(anyWorkout())throw new Error("Treino em andamento");
-  return syncWrite(tableNames, async () => {
+  return syncWrite([...tableNames,'agendaVersions'], async () => {
     if (mode === 'replace' && await db.syncState.get('installation')) {
       throw new UiError('file.backupSync');
     }
+    if(mode==='replace')await db.agendaVersions.clear();
     const counts: Record<string, number> = {};
     for (const name of tableNames) {
       const rows = data[name];

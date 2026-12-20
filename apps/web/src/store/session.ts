@@ -57,6 +57,8 @@ export interface ActiveSession {
   id: string;
   dateISO: string;
   startedAt: number;
+  pausedAt?: number;
+  pausedMs?: number;
   routineId?: string;
   categoryId?: string;
   exercises: ActiveExercise[];
@@ -264,7 +266,7 @@ export const useSessionStore = create<SessionState>()(
           };
         });
 
-        const durationSec = Math.round((Date.now() - active.startedAt) / 1000);
+        const durationSec = Math.max(0,Math.round(((active.pausedAt??Date.now()) - active.startedAt - (active.pausedMs??0)) / 1000));
 
         const log: WorkoutLog = {
           id: active.id,

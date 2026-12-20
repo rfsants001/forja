@@ -1,4 +1,4 @@
-import { coachName } from '../lib/coach-names';
+import { buildActiveExercise, progressionHistory } from '../lib/session-target';
 // Página de treino guiado — sessão ativa.
 // Rota: /treino  (wiring feito em App.tsx pelo caller)
 // Fluxo: determina rotina → monta sessão → usuário marca séries → rest timer → grava.
@@ -10,11 +10,25 @@ import { coachName } from '../lib/coach-names';
 //   G8 — Detecção de PR ao marcar série e toast celebratório; prs gravados no WorkoutLog.
 
 import '../styles/treino.css';
-import { availableLoads, guidedLoad, lastLoad } from '../lib/home-load';
+
+function PartialDialog({en,remaining,onClose,pause,finish}:{en:boolean;remaining:number;onClose:()=>void;pause:()=>void;finish:()=>void}) {
+  const ref=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{const el=ref.current!;el.showModal();return ()=>el.close()},[]);
+  return <dialog className="forge-dialog" ref={ref} onCancel={onClose} aria-labelledby="partial-title">
+    <h2 id="partial-title">{en?'Incomplete session':'Treino incompleto'}</h2>
+    <p>{en?remaining+' sets remaining. Pause to resume on this device or log only completed sets.':
+      'Faltam '+remaining+' séries. Pause para retomar neste aparelho ou encerre com o que já fez.'}</p>
+    <div className="review-actions">
+      <button className="btn" onClick={onClose}>{en?'Continue':'Continuar treinando'}</button>
+      <button className="btn ghost" onClick={pause}>{en?'Pause and save draft':'Pausar e retomar depois'}</button>
+      <button className="btn ghost" onClick={finish}>{en?'Finish partial':'Encerrar parcial'}</button>
+    </div>
+  </dialog>;
+}
+import { availableLoads, lastLoad } from '../lib/home-load';
 import { LoadChoices } from '../components/LoadChoices';
-import { sessionStage, recentWork, effortNote, type CycleStage } from '../lib/training-cycle';
+import { sessionStage, recentWork } from '../lib/training-cycle';
 import { equipmentItems } from '../lib/equipment';
-import type { Settings } from '@forja/core';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -24,8 +38,6 @@ import { Check, ChevronLeft, ChevronRight, X, Timer, Zap, Play, Square, Trophy, 
 
 import {
   effectiveRoutine,
-  nextPrescription,
-  parseRepsRange,
   toISO,
   detectPRs,
   detectAllPRs,
@@ -42,7 +54,6 @@ import type {
   RoutineExercise,
   SetLog,
   Unit,
-  WorkoutLog,
 } from '@forja/core';
 
 import { db } from '../db/db';
@@ -66,54 +77,7 @@ function fmtSecs(total: number): string {
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
-function buildActiveExercise(config: RoutineExercise, exercise: Exercise, workouts: WorkoutLog[], routineId: string, settings: Settings,
-  phase:Routine['trainingPhase'],stage:CycleStage|undefined,strained:boolean): ActiveExercise {
-  const adaptive=phase!==undefined && exercise.mode!=='cardio' && (!config.progression||['double','off'].includes(config.progression));
-  const recovery=adaptive&&(stage==='recovery'||stage==='early');
-  const calibration=adaptive&&stage==='base';
-  let prescription = nextPrescription({ workouts, config, routineId });
-  if((config.homeLoad||adaptive)&&config.progression==='double'&&config.targetReps){
-    const {min,max}=parseRepsRange(config.targetReps);
-    prescription=guidedLoad({config,exercise,logs:workouts,routineId,inventory:equipmentItems(settings),min,max,
-      prescription,en:settings.lang==='en',phase,recovery,calibration,strained});
-  }else if(recovery){
-    prescription={...prescription,weightKg:undefined,reason:undefined,
-      why:settings.lang==='en'?'Use an easy effort.':'Mantenha o esforço leve.'};
-  }
-  const mainSets = prescription.mainSets;
-  const isReps = exercise.mode === 'reps';
-  const reps = isReps ? prescription.reps ?? (config.targetReps ? parseRepsRange(config.targetReps).min : undefined) : undefined;
-  const sec = isReps ? undefined : prescription.sec ?? config.targetSec;
-  const distanceM = exercise.mode === 'cardio' ? config.targetDistanceM : undefined;
-  const speedKmh = exercise.mode === 'cardio' ? config.targetSpeedKmh : undefined;
-  const weightKg = isReps && mainSets === undefined ? config.targetWeightKg ?? prescription.weightKg : undefined;
-  const count = recovery?1:mainSets?.length ?? config.sets;
-  return {
-    exerciseId: exercise.id,
-    name: coachName(exercise,settings.lang==='en'),
-    mode: exercise.mode,
-    restSec: config.restSec,
-    targetSecMax: config.targetSecMax,
-    note: (recovery||calibration)&&isReps?effortNote(phase,recovery,settings.lang==='en',calibration):config.note,
-    supersetGroup: config.supersetGroup,
-    prescription,
-    target: {
-      sets: count,
-      ...(recovery?{recovery:true as const}:{}),
-      policy: config.progression ?? 'off',
-      reps: mainSets === undefined && reps !== undefined ? String(reps) : undefined,
-      sec, distanceM, speedKmh, weightKg, mainSets,
-      cycleWeek: prescription.cycleWeek,
-      baseTrainingMaxKg: config.trainingMaxKg,
-      trainingMaxKg: prescription.trainingMaxKg,
-    },
-    sets: Array.from({ length: count }, (_, index) => ({
-      reps: mainSets?.[index]?.reps ?? reps,
-      weightKg: mainSets?.[index]?.weightKg ?? weightKg,
-      sec, distanceM, speedKmh, done: false,
-    })),
-  };
-}
+
 
 // ---------------------------------------------------------------------------
 // Helpers de superset
@@ -710,6 +674,13 @@ export function TreinoGuiado() {
   const [todayRoutineId, setTodayRoutineId] = useState<string | 'rest' | null>(null);
   const [initError, setInitError] = useState<string | null>(null);
 
+  const [partial,setPartial]=useState(false);
+  useEffect(()=>{
+    // Resume only on entry. A pause also changes active before navigation commits.
+    const active=useSessionStore.getState().active;
+    if(active?.pausedAt)useSessionStore.setState({active:{...active,pausedAt:undefined,
+      pausedMs:(active.pausedMs??0)+Math.max(0,Date.now()-active.pausedAt)}});
+  },[]);
   const [finishError, setFinishError] = useState<string | null>(null);
   const initializing = useRef(false);
   const work = active?.work;
@@ -772,7 +743,7 @@ export function TreinoGuiado() {
         const fetchedSettings = await getSettings();
         const stage=sessionStage(routine,fetchedSettings,today,workouts,exercisesMap);
         const monitoring=recentWork(workouts,exercisesMap,today);
-        const history=workouts.map(w=>({...w,entries:w.entries.filter(e=>!e.target.recovery)}));
+        const history=progressionHistory(workouts);
         const exercises = routine.exercises.map((cfg) => {
           const exercise = exercisesMap.get(cfg.exerciseId);
           if (exercise === undefined) throw new Error(t('tg.missingExercise'));
@@ -898,7 +869,7 @@ export function TreinoGuiado() {
     if (effectiveRest > 0) startRest(effectiveRest);
   }
 
-  async function handleFinish() {
+  async function handleFinish(acceptPartial=false) {
     if (useSessionStore.getState().saving) return;
     if (!active?.exercises.some((exercise) => exercise.sets.some((set) => set.done))) {
       setFinishError(t('tg.needSet'));
@@ -909,6 +880,11 @@ export function TreinoGuiado() {
       return;
     }
     setFinishError(null);
+    if(!acceptPartial&&active.exercises.some(e=>e.sets.some(s=>!s.done))){
+      setPartial(true);
+      return;
+    }
+    setPartial(false);
     try {
       const records = detectAllPRs(active.exercises, workouts ?? []).filter((pr) => pr.kind !== 'reps');
       await finish(records);
@@ -1215,6 +1191,13 @@ export function TreinoGuiado() {
 
         {finishError !== null && <p className="feedback error" role="alert">{finishError}</p>}
 
+        {partial&&<PartialDialog en={settings?.lang==='en'} remaining={plannedSets-completedSets}
+          onClose={()=>setPartial(false)} finish={()=>void handleFinish(true)}
+          pause={()=>{
+            const first=active.exercises.findIndex(e=>e.sets.some(s=>!s.done));
+            useSessionStore.setState({active:{...active,currentIndex:Math.max(0,first),pausedAt:Date.now(),rest:{endsAt:null}}});
+            navigate('/');
+          }}/>}
         {/* Navegação entre exercícios */}
         <div className="tg-ex-nav">
           <button

@@ -85,6 +85,8 @@ try{
   page.setDefaultTimeout(10000);
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
+  // The fixture schedules Monday through Saturday. Freeze only the browser clock.
+  await page.clock.setFixedTime(new Date('2026-12-16T15:00:00Z'));
   await open(page);
   assert.equal(await page.evaluate(()=>document.documentElement.dataset.accent),'rust');
   const motion=page.getByRole('checkbox',{name:'Reduzir movimento neste dispositivo'});
@@ -166,6 +168,7 @@ try{
   }
   await page.locator('#montar-treino form .self-host-actions button').last().click();
   if(preset){
+    await page.locator('.volume-panel>summary').click();
     await page.locator('.coach-proposal [data-muscle=forearms]').waitFor();
     await page.locator('.coach-proposal .self-host-actions button:enabled').last().waitFor({timeout:15000});
     for(const group of ['biceps','triceps','forearms']){
@@ -173,6 +176,8 @@ try{
       assert.equal(await row.locator('td').first().textContent(),'12');
       assert.equal(await row.locator('td').last().textContent(),'6/6');
     }
+    assert.equal(await page.locator('.review-block').count(),3);
+    for(const summary of await page.locator('.review-block>summary').all())await summary.click();
     assert(!/dumbbell|chin-up|v\. 2/i.test(await page.locator('.coach-proposal').innerText()));
     console.log('Daily estimates', (await page.locator('.coach-proposal').innerText()).split('\n').filter(line=>line.includes('min de musculação')));
     const volumes=await page.locator('.coach-proposal .dose-total').allTextContents();
@@ -181,7 +186,7 @@ try{
     assert.equal(await page.locator('.dose-alert').count(),1);
     if(abs){
       assert.equal(await page.locator('[data-muscle=abs] td').first().textContent(),'12');
-      assert.equal(await page.getByText('Prancha lateral',{exact:true}).count(),2);
+      assert.equal(await page.getByText('Prancha lateral',{exact:true}).count(),1);
       assert.equal(await page.locator('[data-muscle=calves] td').first().textContent(),'10');
       assert.match(await page.locator('.coach-proposal').innerText(),/15 s por lado/);
     }
@@ -261,6 +266,13 @@ try{
     await page.setViewportSize({width:390,height:844});
   }
   const switcher=page.getByRole('combobox',{name:'Perfil de treino',exact:true});
+  if(preset&&abs) {
+    await page.goto(origin+'/perfil/assistente');
+    await page.locator('.plan-policy summary').last().click();
+    await page.getByRole('checkbox',{name:/nomes, pesos/}).click();
+    await until(async()=>(await rows(page,'settings')).find(s=>s.id==='app')?.shareInventory,'inventory flag missing');
+    await page.goto(origin+'/');
+  }
   const other=await page.context().newPage();
   await other.goto(origin+'/');await other.locator('.forge-stamp').waitFor();
   await page.locator('.profile-switch a').click();
@@ -276,6 +288,10 @@ try{
   assert.equal(await switcher.inputValue(),gym);
   await page.goto(origin+'/perfil/assistente');
   assert.equal(await page.locator('select[aria-labelledby=coach-venue-label]').inputValue(),'gym');
+  if(preset&&abs) {
+    await page.locator('.plan-policy summary').last().click();
+    assert.equal(await page.getByRole('checkbox',{name:/nomes, pesos/}).isChecked(),false);
+  }
   await page.goto(origin+'/perfil#training-profiles');
   await page.getByRole('button',{name:'Editar Academia',exact:true}).click();
   await page.getByLabel('Nome do perfil',{exact:true}).fill('Academia Centro');

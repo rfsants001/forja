@@ -44,7 +44,11 @@ export function OfflinePanel({ compact = false }: { compact?: boolean }) {
         {status.persistent !== 'granted' && <button className="btn ghost" type="button" disabled={busy} onClick={() => void run(protectStorage)}>
           <ShieldCheck size={15} aria-hidden />{t('offline.protect')}</button>}
         <button className="btn ghost" type="button" disabled={busy} onClick={() => void run(async () => {
-          const { downloadBackup } = await import('../lib/backup'); await downloadBackup();
+          if(window.confirm(document.documentElement.lang==='en'
+            ?'This JSON includes workouts and measurements in plain text. Continue? Choose Your data for password protection.'
+            :'O JSON inclui histórico e medidas em texto aberto. Deseja continuar? Em Seus dados você pode proteger com senha.')){
+            const { downloadBackup } = await import('../lib/backup'); await downloadBackup();
+          }
         })}><Download size={15} aria-hidden />{t('offline.backup')}</button>
       </div>
       <p className="hint">{t('offline.persistence.' + status.persistent)}</p>

@@ -3,7 +3,7 @@ import { db } from './db';
 import { entityId, keyOf, sameValue, sharedValue, syncKinds } from '../lib/sync-protocol';
 import type { LocalMutation, SyncKind, SyncValue } from '../lib/sync-protocol';
 
-type Writable = SyncKind | 'bodyweight' | 'measurements' | 'settings' | 'coachEdits';
+type Writable = SyncKind | 'bodyweight' | 'measurements' | 'settings' | 'coachEdits' | 'agendaVersions';
 const scope = new WeakSet<object>();
 
 export async function readShared(kind: SyncKind, retain: ReadonlySet<string> = new Set()): Promise<Map<string, SyncValue>> {

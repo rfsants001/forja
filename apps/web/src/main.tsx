@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import './styles/global.css';
 import { App } from './App';
 import './styles/forge.css';
+import './styles/review.css';
 import { initializeOffline } from './lib/offline';
 import { reconcileCompletedSession } from './store/session';
 import { AppStartup } from './components/AppStartup';

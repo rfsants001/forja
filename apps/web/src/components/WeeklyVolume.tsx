@@ -47,6 +47,7 @@ export function WeeklyVolume({plans,catalog,english,daily,minimum,hypertrophy,co
   // Display the raw columns separately. Half credit is a planning heuristic
   // for the warning only, never a multiplier applied to logged training.
   const high=totals.filter(t=>t.direct>=18||t.direct+t.indirect/2>=18);
+  const scale=Math.max(10,...totals.map(t=>t.direct));
   const count=days.reduce((n,day)=>n+day.exercises.reduce((sum,e)=>sum+e.sets,0),0);
   return <section className="weekly-volume">
     <h3>{complete?(english?'Weekly sets':'Séries na semana'):(english?'Partial volume':'Volume parcial')}</h3>
@@ -59,7 +60,7 @@ export function WeeklyVolume({plans,catalog,english,daily,minimum,hypertrophy,co
       <thead><tr><th scope="col">{english?'Muscle':'Grupo'}</th><th scope="col">{english?'Direct':'Diretas'}</th><th scope="col">{english?'Indirect':'Indiretas'}</th><th scope="col">{english?'Days':'Dias'}</th></tr></thead>
       <tbody>{totals.map(({m,direct,indirect,fixed,coverage})=>
         <tr key={m} data-muscle={m} className={fixed?'fixed-group':''}>
-          <th scope="row">{label(m)}</th><td>{direct}</td><td>{indirect}</td><td>{coverage}/{days.length}</td>
+          <th scope="row">{label(m)}</th><td><span className="review-meter"><i aria-hidden style={{width:(100*direct/scale)+'%'}}/>{direct}</span></td><td>{indirect}</td><td>{coverage}/{days.length}</td>
         </tr>)}</tbody>
     </table>
     {high.length>0&&<details className="dose-alert">

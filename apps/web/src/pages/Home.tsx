@@ -1,4 +1,5 @@
-import { cycleStatus, recentWork, stageText } from '../lib/training-cycle';
+import { buildActiveExercise, completedPlan, progressionHistory } from '../lib/session-target';
+import { cycleStatus, recentWork, stageText, sessionStage } from '../lib/training-cycle';
 import { TrainingProfiles } from '../components/TrainingProfiles';
 import { OfflinePanel } from '../components/OfflinePanel';
 import { LoadTrend } from '../components/LoadTrend';
@@ -34,6 +35,8 @@ export function Home() {
     const todayRoutine = routineOn(today);
     const preview = todayRoutine?.exercises.slice(0, 3) ?? [];
     const exerciseNames = await db.exercises.bulkGet(preview.map(({ exerciseId }) => exerciseId));
+    const history=progressionHistory(workouts);
+    const stage=todayRoutine&&settings?sessionStage(todayRoutine,settings,today,recent,catalog):undefined;
     const start = startOfWeek(today, settings?.weekStartsOn ?? 1);
     const completedDates = new Set(workouts.map((workout) => workout.dateISO));
     const next = Array.from({ length: 14 }, (_, offset) => {
@@ -42,13 +45,19 @@ export function Home() {
     }).find((day) => day.routine?.exercises.length);
     const week = Array.from({ length: 7 }, (_, offset) => {
       const date = addDays(start, offset);
-      return { date, routine: routineOn(date), completed: completedDates.has(date) };
+      const routine=routineOn(date);
+      const logged=workouts.filter(w=>w.dateISO===date);
+      const completed=!!routine&&logged.some(w=>w.routineId===routine.id&&completedPlan(w));
+      return {date,routine,completed,trained:logged.length>0,substituted:!!routine&&logged.some(w=>w.routineId!==routine.id)};
     });
     return {
       settings,load:[...load],cycle,lang: settings?.lang, todayRoutine, next, week, routineById, total: workouts.length, latestWeight,
       todayExercises: preview.flatMap((item, index) => {
         const exercise = exerciseNames[index];
-        return exercise ? [{ name: exercise.name, sets: item.sets, reps: item.targetReps }] : [];
+        if(!exercise||!todayRoutine||!settings)return [];
+        const muscle=exercise.primaryMuscle==='lats'?'back':exercise.primaryMuscle;
+        const target=buildActiveExercise(item,exercise,history,todayRoutine.id,settings,todayRoutine.trainingPhase,stage,(load.get(muscle)?.difficult.size??0)>=2);
+        return [{name:target.name,sets:target.sets.length,reps:target.target.reps??item.targetReps}];
       }),
       streak: computeStreak([...completedDates], today),
       ready: routines.some((routine) => routine.exercises.length > 0),
@@ -67,7 +76,7 @@ export function Home() {
   const title = active !== null ? active.routineName ?? t('home.ongoing')
     : hasToday ? routine.name : firstVisit ? t('home.buildFirst')
     : dashboard ? t('home.freeDay') : t('home.today');
-  const completedDays = dashboard?.week.filter((day) => day.completed).length ?? 0;
+  const completedDays = dashboard?.week.filter((day) => day.trained).length ?? 0;
   const date = fromISO(today);
   const planned=dashboard?.week.filter(day=>day.routine?.exercises.length)??[];
   const hit=planned.filter(day=>day.completed).length;
@@ -119,7 +128,7 @@ export function Home() {
             </ul>
           )}
           {active || hasToday ? (
-            <Link className="btn journal-start" to="/treino"><Play size={17} fill="currentColor" aria-hidden />{active ? t("home.continue") : t("home.start")}</Link>
+            <Link className="btn journal-start" to="/treino"><Play size={17} fill="currentColor" aria-hidden />{active?.pausedAt?(en?'Resume partial':'Retomar treino parcial'):active ? t("home.continue") : t("home.start")}</Link>
           ) : firstVisit ? (
             <Link className="btn journal-start" to="/treinos?planos=1">{t("ui.startWithPlan")} <ArrowRight size={18} aria-hidden /></Link>
           ) : dashboard ? (
@@ -142,7 +151,8 @@ export function Home() {
                 <li key={day.date}>
                   <Link to={`/treinos?data=${day.date}#agenda`} aria-current={day.date === today ? 'date' : undefined}>
                     <time dateTime={day.date}><span>{weekday.format(fromISO(day.date))}</span><strong>{fromISO(day.date).getDate()}</strong></time>
-                    <span className="journal-day-routine">{day.routine?.name ?? t('home.freeDay')}</span>
+                    <span className="journal-day-routine">{day.routine?.name ?? t('home.freeDay')}
+                      {day.trained&&!day.completed&&<small className="review-badge">{day.substituted?(en?'Other routine':'Outra rotina'):day.routine?(en?'Partial':'Parcial'):(en?'Trained':'Treinou')}</small>}</span>
                     {day.completed ? <Check size={17} className="journal-day-done" aria-label={t("ui.workoutLogged")} /> : <ChevronRight size={15} aria-hidden />}
                   </Link>
                 </li>

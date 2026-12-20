@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, shell, session } from 'electron';
 import { once } from 'node:events';
 import { join } from 'node:path';
+import { readFile, writeFile } from 'node:fs/promises';
 import { createForjaServer } from './server.mjs';
 
 import { randomUUID } from 'node:crypto';
@@ -49,6 +50,15 @@ else {
       staticRoot:join(app.getAppPath(),'web'),env:process.env});
     server.listen(35577,'127.0.0.1');
     await once(server,'listening');
+    // A previous PWA worker can otherwise serve the old interface on the first
+    // launch of an updated binary. Leave the offline cache, IDB, drafts and
+    // cookies intact. The bundled page registers its own worker on this launch.
+    const marker=join(app.getPath('userData'),'desktop-web-version');
+    const version=app.getVersion();
+    if(await readFile(marker,'utf8').catch(()=>'')!==version){
+      await session.defaultSession.clearStorageData({origin,storages:['serviceworkers']});
+    }
     await openWindow();
+    await writeFile(marker,version,'utf8').catch(()=>{});
   }).catch(error=>{dialog.showErrorBox('Forja',String(error.message));app.quit()});
 }

@@ -200,6 +200,7 @@ try {
   console.log('Update: waits for user, blocks active workout across tabs, preserves records: OK');
 
   await stale.goto(origin + '/perfil');
+  stale.once('dialog',dialog=>void dialog.accept());
   const download = stale.waitForEvent('download'); await stale.locator('#profile-offline').getByRole('button', { name: 'Exportar backup', exact: true }).click();
   const backup = JSON.parse(await readFile(await (await download).path(), 'utf8')); assert.equal(backup.data.workouts.length, 1);
   assert.equal(backup._meta.profile.id,'main');

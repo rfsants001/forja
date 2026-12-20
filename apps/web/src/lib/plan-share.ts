@@ -45,14 +45,24 @@ interface PlanFile {
 // Export
 // ---------------------------------------------------------------------------
 
-/** Lê categorias, rotinas e plano semanal; retorna JSON formatado. */
-export async function exportPlan(): Promise<string> {
-  const [categories, routines, weekPlan] = await Promise.all([
-    db.categories.toArray(),
-    db.routines.toArray(),
-    db.weekPlan.toArray(),
-  ]);
+export interface ShareOptions { notes?:boolean; all?:boolean }
 
+export function shareSelection(options:ShareOptions={}){
+  return db.transaction('r',[db.categories,db.routines,db.weekPlan],async()=>{
+    const [categories,routines,weekPlan]=await Promise.all([
+      db.categories.orderBy('order').toArray(),db.routines.orderBy('order').toArray(),db.weekPlan.toArray()
+    ]);
+    const scheduled=new Set(weekPlan.map(row=>row.routineId));
+    const selected=routines.filter(r=>options.all||scheduled.has(r.id)).map(r=>options.notes?r:{
+      ...r,note:undefined,exercises:r.exercises.map(ex=>({...ex,note:undefined}))
+    });
+    const used=new Set(selected.map(r=>r.categoryId));
+    return {categories:categories.filter(c=>used.has(c.id)),routines:selected,weekPlan};
+  });
+}
+
+export async function exportPlan(options:ShareOptions={}): Promise<string> {
+  const {categories,routines,weekPlan}=await shareSelection(options);
   const exerciseIds = [...new Set(routines.flatMap((routine) => routine.exercises.map((entry) => entry.exerciseId)))];
   const exercises = (await db.exercises.bulkGet(exerciseIds)).flatMap((exercise) => exercise === undefined ? [] : [{
     id: exercise.id,
@@ -85,8 +95,8 @@ export async function exportPlan(): Promise<string> {
 }
 
 /** Dispara download de `forja-plano-AAAA-MM-DD.json`. */
-export async function downloadPlan(): Promise<void> {
-  const json = await exportPlan();
+export async function downloadPlan(options:ShareOptions={}): Promise<void> {
+  const json = await exportPlan(options);
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
 
@@ -204,18 +214,10 @@ export async function importPlan(json: string, replaceDays = false): Promise<Pla
 
 const DAY_LABELS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-/**
- * Lê o plano atual do banco e abre uma janela de impressão com HTML limpo.
- * O usuário salva como PDF pelo diálogo nativo do browser.
- * O CSS dedicado de print (print.css) é importado em Perfil.tsx.
- */
-export async function printPlan(): Promise<void> {
-  const [categories, routines, weekPlanRows, settings] = await Promise.all([
-    db.categories.orderBy('order').toArray(),
-    db.routines.orderBy('order').toArray(),
-    db.weekPlan.toArray(),
-    db.settings.get('app'),
-  ]);
+/** Print the same selection in place. Desktop blocks child windows. */
+export async function printPlan(options:ShareOptions={}): Promise<void> {
+  const {categories,routines,weekPlan:weekPlanRows}=await shareSelection(options);
+  const settings=await db.settings.get('app');
 
   // Busca exercícios referenciados nas rotinas
   const exIds = new Set<string>();
@@ -270,7 +272,7 @@ export async function printPlan(): Promise<void> {
           ? `${re.targetSec}s`
           : '—';
         return `<tr>
-          <td class="ex-name">${escHtml(exName)}</td>
+          <td class="ex-name">${escHtml(exName)}${re.note?' · '+escHtml(re.note):''}</td>
           <td class="ex-sets">${re.sets}×</td>
           <td class="ex-reps">${escHtml(repsLabel)}</td>
         </tr>`;
@@ -287,7 +289,7 @@ export async function printPlan(): Promise<void> {
     }).join('\n');
 
     return `<section class="cat-section">
-      <h2 class="cat-title" style="border-left: 4px solid ${escHtml(cat.color)}">
+      <h2 class="cat-title" style="border-left: 4px solid ${/^#[a-f0-9]{3,8}$/i.test(cat.color)?cat.color:"#333"}">
         ${cat.icon ? escHtml(cat.icon) + ' ' : ''}${escHtml(cat.name)}
       </h2>
       ${rotHtml}
@@ -296,14 +298,9 @@ export async function printPlan(): Promise<void> {
 
   const dateStr = new Date().toLocaleDateString(locale);
 
-  const html = `<!DOCTYPE html>
-<html lang="${locale}">
-<head>
-<meta charset="UTF-8">
-<title>Forja · ${label('file.printTitle')}</title>
-<style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
+  const html = `<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+  :host {
     font-family: system-ui, -apple-system, sans-serif;
     font-size: 13px;
     color: #111;
@@ -329,14 +326,7 @@ export async function printPlan(): Promise<void> {
   .ex-table th { text-align: left; font-weight: 600; color: #666; padding: 3px 6px 3px 0; border-bottom: 1px solid #ddd; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
   .ex-table td { padding: 4px 6px 4px 0; border-bottom: 1px solid #f0f0f0; }
   .ex-table .ex-sets, .ex-table .ex-reps { text-align: right; width: 70px; color: #444; }
-  @media print {
-    body { padding: 0; }
-    .cat-section { break-inside: avoid; }
-    .routine-block { break-inside: avoid; }
-  }
 </style>
-</head>
-<body>
 <div class="header">
   <h1>Forja · ${label('file.printTitle')}</h1>
   <div class="subtitle">${label('file.printDate', [dateStr])}</div>
@@ -347,23 +337,14 @@ export async function printPlan(): Promise<void> {
   <table class="week-table"><tbody>${semana}</tbody></table>
 </div>
 
-${catSections}
-</body>
-</html>`;
-
-  const printWindow = window.open('', '_blank', 'width=800,height=900');
-  if (printWindow === null) {
-    throw new UiError('file.printWindow');
-  }
-
-  printWindow.document.write(html);
-  printWindow.document.close();
-  printWindow.focus();
-
-  // Aguarda recursos carregarem antes de print()
-  printWindow.onload = () => {
-    printWindow.print();
-  };
+${catSections}`;
+  document.getElementById('forja-print')?.remove();
+  const sheet=document.createElement('section');
+  sheet.id='forja-print';
+  sheet.attachShadow({mode:'closed'}).innerHTML=html;
+  document.body.appendChild(sheet);
+  window.addEventListener('afterprint',()=>sheet.remove(),{once:true});
+  try { window.print(); } catch {sheet.remove();throw new UiError('file.printWindow')}
 }
 
 // ---------------------------------------------------------------------------

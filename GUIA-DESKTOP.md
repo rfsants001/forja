@@ -1,10 +1,21 @@
-# Forja · versão de teste
+# Forja 0.4.0 · Windows x64
 
 ## Desktop
 
 Execute Forja-Windows-x64.exe e abra Forja pelo menu Iniciar. O instalador é por usuário e ainda não é assinado.
 
 O desktop usa a porta local 35577 e grava em um perfil próprio. O navegador e o aplicativo têm bancos separados. Para levar o histórico ao desktop, use o backup no Perfil ou o pareamento com a instalação self-hosted. Preserve uma cópia do backup antes da importação.
+
+## Novidades da 0.4.0
+
+- **Criar com IA → Fixar ou evitar exercícios** mantém as escolhas por perfil. A semana precisa incluir cada fixado pelo menos uma vez. Se um movimento entrar em conflito com os equipamentos ou com a divisão escolhida, revise a seleção antes de salvar.
+- **Privacidade da IA** mostra o destino, o modelo e os campos usados no planejamento. O filtro de equipamentos funciona no aparelho. Nomes, pesos e quantidades do inventário e peso corporal exigem ativação. Os exercícios candidatos ainda identificam tipos de equipamento. Desmarque referências para omitir as rotinas anexadas e suas cargas.
+- **Revisar semana** reúne os dias iguais, as séries, o tempo de musculação e o cardio. Confira os alertas, abra **Volume semanal por músculo** e compare a proposta com a agenda atual. A estimativa considera o tempo de execução e os descansos. O número de séries sozinho não representa o esforço.
+- **Trocar movimento** permite alterar só um dia ou todas as repetições daquele bloco. Confira a nova duração antes de aplicar. O dia editado continua no ciclo de recuperação. Para acessórios consecutivos em casa, **Planejar trocas de anilhas** compara montagens. Uma barra sem peso cadastrado mostra apenas a massa adicionada. A sugestão altera a ordem dos acessórios e preserva os movimentos principais.
+- **Treinos → Versões da agenda** guarda as dez últimas cópias locais por perfil. Salvar uma semana pelo assistente guarda a agenda anterior. É possível guardar uma cópia manualmente e restaurar uma versão com o ciclo correspondente. O histórico e as remarcações por data permanecem. As versões são locais e ficam fora do backup portátil. A substituição integral do banco remove as versões locais.
+- **Treino incompleto** permite continuar, pausar para retomar neste aparelho ou encerrar como parcial. A pausa mantém o rascunho e desconta o intervalo da duração. A tela Hoje distingue o registro de atividade da conclusão da rotina agendada.
+- **Perfil → Compartilhar plano** inclui só as rotinas da semana por padrão. Notas e rotinas fora da agenda são opcionais. Confira a seleção antes de exportar ou imprimir. O diálogo de impressão oferece a opção de salvar em PDF quando disponível.
+- **Perfil → Seus dados** permite proteger o backup por senha com Web Crypto, PBKDF2-SHA-256 e AES-256-GCM. Use ao menos 12 caracteres e guarde a senha em lugar seguro. Não há recuperação da senha. O formato JSON sem proteção continua disponível e pode expor os registros a quem tiver o arquivo. A proteção requer o aplicativo, localhost ou HTTPS.
 
 ## Perfis de treino
 

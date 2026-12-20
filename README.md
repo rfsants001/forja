@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rfsants001/forja/releases/download/v0.2.2/Forja-Windows-x64.exe"><img src="assets/brand/download-windows.svg" width="360" alt="Baixar Forja para Windows 10 ou 11, x64" /></a>
+  <a href="https://github.com/rfsants001/forja/releases/latest/download/Forja-Windows-x64.exe"><img src="assets/brand/download-windows.svg" width="360" alt="Baixar Forja para Windows 10 ou 11, x64" /></a>
   <br />
-  <strong>v0.2.2 · Windows x64</strong> · Instalador sem assinatura digital
+  <strong>Última publicação · Windows x64</strong> · Instalador sem assinatura digital
   <br />
   <a href="#windows-x64">Como instalar</a> · <a href="#screenshots">Ver telas</a> · <a href="#run-locally">Rodar a versão web</a>
 </p>
@@ -29,7 +29,7 @@
 
 ## Windows 10 e 11 x64
 
-[Baixar Forja para Windows x64](https://github.com/rfsants001/forja/releases/download/v0.2.2/Forja-Windows-x64.exe) · [Notas da versão e SHA-256](https://github.com/rfsants001/forja/releases/tag/v0.2.2)
+[Baixar Forja para Windows x64](https://github.com/rfsants001/forja/releases/latest/download/Forja-Windows-x64.exe) · [Notas da versão e SHA-256](https://github.com/rfsants001/forja/releases/latest)
 
 Execute **Forja-Windows-x64.exe** para instalar somente para o usuário atual. Abra **Forja** pelo menu Iniciar. Não é necessário instalar Node para executar o aplicativo empacotado. A versão de teste ainda não tem assinatura digital. Para remover o programa, use **Configurações → Aplicativos → Forja**. O desinstalador preserva seus dados de treino.
 
@@ -53,7 +53,24 @@ Use **Hoje → Criar perfil** ou **Perfil → Perfis de treino**. O perfil inici
 - Se um treino estiver aberto em outro perfil, use **Retomar treino**. Ao importar um backup, confira a origem, o destino e as chaves que serão sobrescritas. Arquivos antigos sem identificação exigem confirmação. Os identificadores ajudam a conferir a origem, mas não comprovam autenticidade.
 - Para distribuir uma compilação assinada, use o SignTool com um certificado de assinatura de código válido. Execute `scripts/sign-windows.ps1 -Stage App -Thumbprint <identificador>` no Windows sobre o pacote gerado, gere o instalador com `node scripts/windows-installer.mjs` e execute o mesmo script com `-Stage Installer`. A distribuição local sem certificado fica sem assinatura.
 
-## Planejamento semanal e acesso à IA no Windows 0.2.7
+## Novidades da 0.4.0
+
+- **Criar com IA → Fixar ou evitar exercícios** mantém as escolhas por perfil. A semana precisa incluir cada fixado pelo menos uma vez. Se um movimento entrar em conflito com os equipamentos ou com a divisão escolhida, revise a seleção antes de salvar.
+- **Privacidade da IA** mostra o destino, o modelo e os campos usados no planejamento. O filtro de equipamentos funciona no aparelho. Nomes, pesos e quantidades do inventário e peso corporal exigem ativação. Os exercícios candidatos ainda identificam tipos de equipamento. Desmarque referências para omitir as rotinas anexadas e suas cargas.
+- **Revisar semana** reúne os dias iguais, as séries, o tempo de musculação e o cardio. Confira os alertas, abra **Volume semanal por músculo** e compare a proposta com a agenda atual. A estimativa considera o tempo de execução e os descansos. O número de séries sozinho não representa o esforço.
+- **Trocar movimento** permite alterar só um dia ou todas as repetições daquele bloco. Confira a nova duração antes de aplicar. O dia editado continua no ciclo de recuperação. Para acessórios consecutivos em casa, **Planejar trocas de anilhas** compara montagens. Uma barra sem peso cadastrado mostra apenas a massa adicionada. A sugestão altera a ordem dos acessórios e preserva os movimentos principais.
+- **Treinos → Versões da agenda** guarda as dez últimas cópias locais por perfil. Salvar uma semana pelo assistente guarda a agenda anterior. É possível guardar uma cópia manualmente e restaurar uma versão com o ciclo correspondente. O histórico e as remarcações por data permanecem. As versões são locais e ficam fora do backup portátil. A substituição integral do banco remove as versões locais.
+- **Treino incompleto** permite continuar, pausar para retomar neste aparelho ou encerrar como parcial. A pausa mantém o rascunho e desconta o intervalo da duração. A tela Hoje distingue o registro de atividade da conclusão da rotina agendada.
+- **Perfil → Compartilhar plano** inclui só as rotinas da semana por padrão. Notas e rotinas fora da agenda são opcionais. Confira a seleção antes de exportar ou imprimir. O diálogo de impressão oferece a opção de salvar em PDF quando disponível.
+- **Perfil → Seus dados** permite proteger o backup por senha com Web Crypto, PBKDF2-SHA-256 e AES-256-GCM. Use ao menos 12 caracteres e guarde a senha em lugar seguro. Não há recuperação da senha. O formato JSON sem proteção continua disponível e pode expor os registros a quem tiver o arquivo. A proteção requer o aplicativo, localhost ou HTTPS.
+
+A versão do código local pode estar adiante da publicação no botão de download. Para gerar o instalador desta revisão no ambiente de desenvolvimento, use `pnpm desktop:windows` com Node 24, pnpm e NSIS. O arquivo de saída é `dist/desktop/Forja-Windows-x64.exe`. A assinatura com certificado próprio continua disponível em `scripts/sign-windows.ps1`.
+
+### Validação
+
+Use `pnpm test` para os testes de núcleo e servidor, incluindo 64 combinações de local, frequência e duração. Os comandos `pnpm test:review`, `pnpm test:week` e `pnpm test:offline` exercitam os fluxos no Chromium com dados descartáveis. O teste de revisão usa respostas de IA simuladas. Para o modelo de seis dias com abdômen, execute `FORJA_PRESET=1 FORJA_ABS=1 pnpm test:week` no WSL.
+
+## Planejamento semanal e acesso à IA no Windows
 
 Em **Criar com IA**, selecione **Corpo inteiro** e marque os dias. Use **Personalizar cada dia** para definir divisões manualmente. Em semanas com várias referências, a configuração automática distribui as referências em ordem.
 
@@ -376,7 +393,7 @@ A [desktop app with an integrated PWA server and a phone QR code](.specs/feature
 
 ## Your data
 
-Local records are stored in your browser's IndexedDB. Under **Profile → Your data**, export a JSON backup to keep a copy or transfer your workouts. During restoration, review the preview and choose whether to merge records or replace local data.
+Local records are stored in your browser's IndexedDB. Under **Profile → Your data**, export a password-protected backup to keep a copy or transfer your workouts. Save the password separately. Plain JSON remains available for compatibility. Local schedule versions stay on the device. During restoration, review the preview and choose whether to merge records or replace local data.
 
 You can also import **FitNotes**, **Strong**, and **Hevy** CSV files, import body weight from **Apple Health** XML, or share just your weekly plan as JSON or PDF.
 

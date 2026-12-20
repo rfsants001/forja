@@ -1,0 +1,85 @@
+/* The summary and the exercise editor share the same scroll container. */
+.plan-policy,.review-columns,.review-body,.review-inside,.review-summary,.review-choice,.review-panel[open]{
+  display:grid;gap:12px;min-width:0;align-content:start;grid-template-columns:minmax(0,1fr)
+}
+.review-columns,.plan-policy{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.plan-policy:has(details[open]){grid-template-columns:minmax(0,1fr)}
+.review-choice,.review-panel,.review-block,.review-summary,.swap-preview{
+  border:1px solid var(--border);padding:12px 14px;border-radius:var(--r);background:var(--bg-2);overflow-wrap:anywhere;min-width:0
+}
+.review-choice{margin:8px 0 16px}
+.review-choice legend{font-weight:700;font-size:14px;padding:0 6px}
+.review-choice label,.review-inside label{display:grid;gap:6px;font-size:14px}
+.review-choice :is(input[type=search],input[type=password]),.review-panel select,.week-review select{width:100%;max-width:100%;min-width:0;min-height:42px}
+.app .review-choice label:has(input[type=checkbox]){
+  display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;min-height:34px
+}
+.review-choice input[type=checkbox]{flex:none;width:18px;height:18px;accent-color:var(--accent)}
+.review-line,.review-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.review-line{font-size:14px;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border-soft)}
+.review-line span{flex:1 1 100px}
+.review-panel>summary,.review-block>summary{cursor:pointer;font-weight:650;min-height:34px;align-content:center;color:var(--text)}
+.review-panel>summary::marker,.review-block>summary::marker{color:var(--accent)}
+.review-panel[open]>summary,.review-block[open]>summary{color:var(--accent)}
+.review-panel>summary:hover,.review-block>summary:hover{color:var(--accent)}
+.review-panel{font-size:14px}
+.review-panel :is(select,.btn){justify-self:start}
+.review-block{padding:0;background:var(--surface)}
+.review-block[open]{border-color:var(--accent)}
+.review-block>summary{display:grid;gap:4px 14px;grid-template-columns:1fr auto;padding:16px 18px;align-items:center;position:relative}
+.review-block>summary::-webkit-details-marker{display:none}
+.review-block>summary::after{content:'+';color:var(--accent);font-size:25px;grid-column:2;grid-row:1/4}
+.review-block[open]>summary::after{transform:rotate(45deg)}
+.review-block>summary strong{font:700 21px/1.18 var(--font-heading)}
+.review-block>summary span:last-child{font-size:13px;color:var(--text-muted);font-weight:500}
+.review-days,.review-badge,.review-heading>span{font-weight:650;color:var(--accent);font-size:13px}
+.review-days{letter-spacing:.06em;text-transform:uppercase}
+.review-heading{display:grid;gap:4px}
+.review-heading>strong{font:700 24px/1.12 var(--font-heading);text-transform:uppercase}
+.review-summary{border-top:3px solid var(--accent);background:var(--surface)}
+.review-summary .hint,.review-summary p{margin:0;font-size:13px}
+.review-summary .self-host-actions .btn{width:100%}
+.review-summary .coach-plan-inventory{margin:0;font-size:14px}
+.review-ok{color:var(--text-2);font-weight:600}
+.review-warning,.swap-preview{background:color-mix(in srgb,var(--accent) 10%,var(--surface));border-left:3px solid var(--accent);padding:10px}
+.review-badge{display:block}
+.review-inside{padding:16px;border-top:1px solid var(--border)}
+.review-inside .self-host-list>li{display:grid;min-width:0;gap:6px;grid-template-columns:minmax(0,1fr);align-items:center;padding:13px 0}
+.review-inside .self-host-list>li>strong{font-size:16px}
+.review-inside .self-host-list>li>select{font-size:14px}
+.review-meter{display:grid;grid-template-columns:minmax(18px,1fr) 2ch;align-items:center;gap:7px;font-variant-numeric:tabular-nums}
+.review-meter i{height:6px;background:var(--accent);border-radius:2px;grid-column:1}
+.review-diff{border-bottom:1px solid var(--border-soft);padding-bottom:10px}
+.forge-dialog{max-width:min(450px,92vw);border:1px solid var(--border);border-top:3px solid var(--accent);background:var(--surface);color:var(--text);padding:24px;margin:auto;border-radius:var(--r)}
+.forge-dialog p{margin:12px 0 18px}
+.forge-dialog::backdrop{background:#000a}
+.coach-workspace .week-review{grid-template-columns:minmax(0,1fr) minmax(250px,32%);align-items:start;gap:16px}
+.week-review>.review-summary{grid-column:2;grid-row:1;position:sticky;top:12px;z-index:3;max-height:calc(100dvh - 32px);overflow:auto}
+.week-review>.review-body{grid-column:1;grid-row:1}
+.review-panel :focus-visible,.review-block :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:1080px){
+  .coach-workspace .week-review{grid-template-columns:minmax(0,1fr)}
+  .week-review>.review-body,.week-review>.review-summary{grid-column:1;grid-row:auto}
+  .week-review>.review-summary{position:static;max-height:none;overflow:visible}
+  .review-summary .self-host-actions{padding:0;margin:0}
+  .week-review>.review-body{padding-bottom:66px}
+  .week-review>.review-summary:has(.self-host-actions){display:contents}
+  .week-review>.review-summary>.self-host-actions{position:sticky;top:6px;z-index:5;background:var(--bg);padding-block:4px}
+  .review-body :is(summary,select,button){scroll-margin-block:80px 100px}
+  .week-review .review-summary label{min-width:0}
+}
+@media(max-width:650px){
+  .review-columns,.plan-policy{grid-template-columns:minmax(0,1fr)}
+  .review-choice,.review-panel,.review-inside{padding:10px}
+  .review-block>summary{padding:14px 12px}
+  .volume-panel{padding:8px}
+  .volume-panel .weekly-volume table{font-size:12px;table-layout:auto}
+  .volume-panel .weekly-volume :is(th,td){padding:7px 2px}
+  .review-meter{gap:3px;grid-template-columns:minmax(8px,1fr) 2ch}
+}
+@media(prefers-reduced-motion:no-preference){
+  html:not([data-motion=off]) :is(.review-panel[open]>*:not(summary),.review-inside,.review-warning,.swap-preview,.review-ok,.review-block){
+    animation:forge-enter .22s ease-out backwards
+  }
+  html:not([data-motion=off]) :is(.review-block>summary::after,.review-meter i,.review-panel>summary,.review-block){transition:transform .2s,width .3s,border-color .2s,color .2s}
+}

@@ -39,7 +39,16 @@ export interface CoachEdit {
   after: Routine;
 }
 
+export interface AgendaVersion {
+  id: string;
+  at: number;
+  days: WeekPlanRow[];
+  routines: Routine[];
+  cycle: Pick<Settings,'cycleStart'|'cycleWeeks'|'cycleRoutineIds'>;
+}
+
 export class ForjaDB extends Dexie {
+  agendaVersions!: Table<AgendaVersion,string>;
   categories!: Table<Category, string>;
   exercises!: Table<Exercise, string>;
   routines!: Table<Routine, string>;
@@ -87,6 +96,7 @@ export class ForjaDB extends Dexie {
       syncOutbox: '++seq, id',
       coachEdits: 'id, [after.id+after.updatedAt]',
     });
+    this.version(5).stores({agendaVersions:'id,at'});
     this.version(4).stores({}).upgrade((transaction) =>
       transaction.table<SettingsRow, string>('settings').where('id').equals('app').modify((settings) => {
         // O banco antigo gravava índigo como padrão sem distinguir uma escolha explícita.
