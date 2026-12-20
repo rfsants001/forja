@@ -1,3 +1,7 @@
+import { TrainingChoice, TrainingBadge } from './TrainingChoice';
+import { trainingStats, sharedStats, adaptDraft } from '../lib/training-memory';
+import { goalRanges, type TrainingRole, roleFocus } from '@forja/core';
+import { targetRange } from '../lib/coach-plan';
 import { WeekDiff } from './WeekDiff';
 import { PlateOrder } from './PlateOrder';
 import { groupDays, reviewWeek, editedPlan, type Day as PlanDayEntry } from '../lib/week-review';
@@ -42,13 +46,14 @@ interface Props {
 }
 
 type PlanMode = 'reference' | 'split' | 'port';
-type SplitKind = 'upper-lower' | 'upper-lower-cardio' | 'full-body' | 'push-pull-legs';
+type SplitKind = 'upper-lower' | 'upper-lower-cardio' | 'full-body' | 'push-pull-legs' | 'ppl-upper-lower';
 type DayRole = PlanDayRole;
 
 const SPLIT_ROLES: Record<SplitKind, DayRole[]> = {
   'upper-lower': ['upper', 'lower'],
   'upper-lower-cardio': ['upper', 'lower', 'cardio'],
   'full-body': ['full'],
+  'ppl-upper-lower': ['push','pull','legs','upper','lower'],
   'push-pull-legs': ['push', 'pull', 'legs'],
 };
 
@@ -78,13 +83,15 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
   const categories = useLiveQuery(() => db.categories.orderBy('order').toArray(), []);
 
   // Shared fields
-  const [goal, setGoal] = useState<PlanGoal>('general');
-  const [focus, setFocus] = useState<PlanFocus>('full');
+  const [goal, setGoal] = useState<PlanGoal>('strength');
+  const [roleChoice,setRoleChoice]=useState<TrainingRole>('full');
+  const focus=roleFocus[roleChoice];
+  const structured=goal==='strength'||goal==='hybrid'||goal==='endurance';
   const [progress,setProgress]=useState(true);
   const [cycle,setCycle]=useState(0);
   const [light,setLight]=useState(false);
   const [checkIn,setCheckIn]=useState('normal');
-  const repCeiling=goal==='strength'?8:goal==='muscle'?20:15;
+  const repCeiling=goalRanges[goal][1];
   const [minutes, setMinutes] = useState(40);
   const [venue, setVenue] = useState<PlanVenue>(()=>currentProfile().venue);
   useEffect(()=>{
@@ -110,13 +117,14 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
   const [dayItems, setDayItems] = useState<CoachReference[]>([]);
   const [readingReference, setReadingReference] = useState(false);
   const [manualDays,setManualDays]=useState(false);
+  const [memoryPending,setMemoryPending]=useState<Partial<Settings>>({});
   const [selectedGroups,setGroups]=useState<Group[]>([]);
   const [frequency,setFrequency]=useState<Frequency>('daily');
   const groupLabel=(g:Group)=>({biceps:english?'Biceps':'Bíceps',triceps:english?'Triceps':'Tríceps',forearms:english?'Forearms':'Antebraços',abs:english?'Abs':'Abdômen',calves:english?'Calves':'Panturrilhas'})[g];
   const [separateCardio,setSeparateCardio]=useState(true);
   const [dailyCardio,setDailyCardio]=useState(false);
   const [customId,setCustomId]=useState('');
-  const automaticFull=focus==='full'&&!manualDays;
+  const automaticRole=!manualDays;
   const [sourceDays, setSourceDays] = useState<Partial<Record<Weekday, { key: string; role?: DayRole }>>>({});
 
   // Single-day generate result
@@ -170,8 +178,8 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
   const pins=useMemo(()=>settings?.pinnedExercises??[],[settings?.pinnedExercises]);
   const avoided=useMemo(()=>new Set(settings?.avoidedExercises),[settings?.avoidedExercises]);
   const shareReference=settings?.shareReference!==false;
-  const eligible = useMemo(() => eligiblePlanExercises(exercises ?? [], inventory, focus, restrictEquipment, venue, trainingLevel).filter(e=>!avoided.has(e.id)),
-    [exercises, inventory, focus, restrictEquipment, venue, trainingLevel,avoided]);
+  const eligible = useMemo(() => eligiblePlanExercises(exercises ?? [], inventory, focus==='lower'?'full':focus, restrictEquipment, venue, trainingLevel).filter(e=>!avoided.has(e.id)&&matchesPlanRole(e,roleChoice)),
+    [exercises, inventory, focus, roleChoice, restrictEquipment, venue, trainingLevel,avoided]);
   const options = useMemo(() => planCandidates(eligible, restrictEquipment ? names : [],
     shareReference?reference?.exercises.map(({ name }) => name) ?? []:[], new Set(pins), venue === 'home'),
     [eligible, restrictEquipment, names, reference, venue,shareReference,pins]);
@@ -237,9 +245,18 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
     resetMultiPreview();
   }, [resetMultiPreview]);
 
+  const minimum=structured?3:exerciseCount;
+  const todayISO=toISO(new Date());
+  const statsFor=(role:TrainingRole)=>trainingStats(workouts??[],settings,goal,role,todayISO);
+  async function changeMemory(changes:Partial<Settings>){
+    setMemoryPending(changes);setBusy(true);
+    resetPreview();resetMultiPreview();
+    try{await updateSettings(changes)}catch{setError(t('ui.saveRoutineFailed'))}finally{setMemoryPending({});setBusy(false)}
+  }
+
   async function generate() {
     if (preferenceConflict)return;
-    if (request.current || readingReference || !model || options.length < exerciseCount || !validMinutes || multiMode) return;
+    if (request.current || readingReference || !model || options.length < minimum || !validMinutes || multiMode) return;
     resetPreview();
     resetMultiPreview();
     const controller = new AbortController();
@@ -248,6 +265,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
     try {
       const draft = await post<CoachPlanResult>('/coach/plans', {
         model, provider, goal, focus, minutes, venue, trainingLevel, lang: english ? 'en' : 'pt', exercises: options,
+        week:{role:roleChoice,variant:0,days:1,previous:[]},performance:sharedStats(statsFor(roleChoice),settings),
         pins:pins.filter(id=>options.some(e=>e.id===id)),
         reference: shareReference&&reference ? { kind: reference.kind, exercises: reference.exercises }:undefined,
         inventory: settings?.shareInventory&&restrictEquipment ? inventory.slice(0, 100).map(({ name, quantity, unitWeightKg }) => ({
@@ -259,7 +277,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
       if (!controller.signal.aborted) {
         const absent=pins.filter(id=>!draft.exercises.some(e=>e.exerciseId===id));
         if(absent.length)setError(pinWarning(absent));
-        else setResult(draft);
+        else setResult({...adaptDraft(draft,statsFor(roleChoice),weekCatalog,minutes,english,progress),trainingGoal:goal,trainingRole:roleChoice,effortNote:structured?effortNote(draft.week?.phase,false,english):undefined});
       }
     } catch (failure) {
       if (!controller.signal.aborted) setError(syncMessage(failure, t));
@@ -271,9 +289,9 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
 
   const forSource = WEEKDAY_ORDER.flatMap((weekday) => {
     const choice = sourceDays[weekday];
-    if(choice&&automaticFull){
+    if(choice&&automaticRole){
       const index=WEEKDAY_ORDER.filter(d=>sourceDays[d]).indexOf(weekday);
-      return [{weekday,role:'full' as DayRole,label:t('coach.role.full'),reference:dayItems[index%dayItems.length]??reference}];
+      return [{weekday,role:roleChoice as DayRole,label:t('coach.role.'+roleChoice),reference:dayItems[index%dayItems.length]??reference}];
     }
     const day = choice?.key === 'new' ? (dayItems.length ? undefined : reference) : dayItems.find(({ key }) => key === choice?.key);
     if (!choice?.role || (choice.key !== 'new' && !day)) return [];
@@ -282,7 +300,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
   });
   const multiMode = mode === 'reference' && (dayItems.length > 0 || Object.values(sourceDays).some(Boolean));
   const sourceWeekdays = new Set(WEEKDAY_ORDER.filter((day) => sourceDays[day]));
-  const allSourceRowsComplete = automaticFull || Object.values(sourceDays).every((choice) => !choice || choice.role);
+  const allSourceRowsComplete = automaticRole || Object.values(sourceDays).every((choice) => !choice || choice.role);
   const splitHasCardio = split === 'upper-lower-cardio';
   const usesDedicatedCardio = mode === 'split' ? splitHasCardio : forSource.some(({ role }) => role === 'cardio');
   const validMinutes = Number.isInteger(minutes) && minutes >= 15 && minutes <= 90;
@@ -290,7 +308,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
 
   const strengthMinutes=minutes-(dailyCardio&&!separateCardio?cardioMinutes:0);
   const reducedWeek=light||checkIn==='tired';
-  const directSets=goal==='muscle'&&!reducedWeek?2:1;
+  const directSets=reducedWeek?1:2;
   const daily=frequency==='daily'&&selectedGroups.length>0;
 
   function labelWeek(week: { weekday: Weekday; role: DayRole; reference?: CoachReference }[]) {
@@ -302,9 +320,9 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
       counts.set(day.role, variant + 1);
       const suffix = day.role !== 'cardio' && totals.get(day.role)! > 1 ? ' ' + String.fromCharCode(65 + variant) : '';
       const total=totals.get(day.role)!;
-      const stable=day.role==='full'&&goal==='muscle'&&total>=4;
+      const stable=day.role!=='cardio'&&((day.role==='full'&&goal==='muscle')||structured)&&total>=4;
       const phase=variant%(total===4?2:3);
-      const effort=english?['heavier','moderate','lighter']:['mais pesado','moderado','mais leve'];
+      const effort=goal==='endurance'?(english?['base','variation','shorter']:['base','variação','reduzido']):english?['heavier','moderate','lighter']:['mais pesado','moderado','mais leve'];
       const label = t('coach.role.' + day.role) + (stable?' '+String.fromCharCode(65+phase)+' · '+(reducedWeek?(english?'recovery':'recuperação'):effort[phase]):suffix);
       return { ...day, variant, label: day.reference ? label + ' · ' + day.reference.label : label };
     });
@@ -324,6 +342,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
     setCategoryId('gym');
     setSplit('full-body');
     setTrainingDays(new Set<Weekday>([1,2,3,4,5,6]));
+    setRoleChoice('full');setManualDays(false);
     setGoal('muscle');
     setTrainingLevel('advanced');
     setGroups(['biceps','triceps','forearms']);
@@ -418,14 +437,16 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
                 }
               }
               const candidates = planCandidates(available, restrictEquipment ? names : [], source?.exercises.map(({ name }) => name) ?? [], retained, venue === 'home');
-              if (candidates.length < (inBlock?3:exerciseCount)) throw new SyncError('PLAN_EXERCISE_COUNT_UNAVAILABLE');
-              const repeat=inBlock&&!source&&!week.some(d=>d.role===role&&d.reference)
-                && (!selectedGroups.length||daily)?previous[variant-(blockDays===4?2:3)]:undefined;
+              if (candidates.length < (inBlock?3:minimum)) throw new SyncError('PLAN_EXERCISE_COUNT_UNAVAILABLE');
+              const roleDays=labeled.filter(day=>day.role===role).length;
+              const repeat=(inBlock||(structured&&roleDays>=4))&&!source&&!week.some(d=>d.role===role&&d.reference)
+                && (!selectedGroups.length||daily)?previous[variant-(roleDays===4?2:3)]:undefined;
               const payload={
                 model, provider, goal, focus, minutes:strengthMinutes-reserved, venue, trainingLevel, lang: english ? 'en' : 'pt', exercises: candidates,
                 pins:pins.filter(id=>candidates.some(e=>e.id===id)),
                 emphasis:selectedGroups.length?{frequency,requested:batch?selectedGroups:requested,volume:selectedGroups.map(group=>({group,...exposure(weekCatalog,history.flat(),group)}))}:undefined,
-                week: { role, variant, days:labeled.filter(day=>day.role===role).length, recovery:light||checkIn==='tired'?'light':'normal', previous: previous.map(({ exercises }) => ({ exercises })) },
+                performance:sharedStats(statsFor(role),settings),
+                week: { role, variant, days:roleDays, recovery:light||checkIn==='tired'?'light':'normal', previous: previous.map(({ exercises }) => ({ exercises })) },
                 reference: source && { kind: source.kind, exercises: source.exercises },
                 inventory: settings?.shareInventory&&restrictEquipment ? inventory.slice(0, 100).map(({ name, quantity, unitWeightKg }) => ({
                   name: name.trim().slice(0, 80), quantity, unitWeightKg,
@@ -449,12 +470,13 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
           if (role !== 'cardio') {
             const previous = previousByRole.get(role) ?? [];
             previousByRole.set(role, [...previous, draft]);
+            if(!reduced)draft=adaptDraft(draft,statsFor(role),weekCatalog,strengthMinutes-reserved,english,progress);
             const combined=[...draft.exercises];
             let spent=0;
             function addExtra(exerciseId:string,sets=1){
               if(combined.some(e=>e.exerciseId===exerciseId))return;
               spent+=sets===2?5:3;
-              combined.push({exerciseId,sets,reps:10,restSec:60});
+              combined.push({exerciseId,sets,reps:goal==='endurance'?15:goal==='strength'?8:10,restSec:60});
             }
             if(custom)addExtra(custom.id);
             const added:Group[]=[];
@@ -480,8 +502,8 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
             lastDay=weekday;
             const note=daily?(english?'Direct sets per group':'Séries diretas por grupo')+' · '+requested.map(g=>groupLabel(g)+' '+exposure(weekCatalog,combined,g).direct).join(', '):added.length?(english?'Extra set for ':'Série extra para ')+added.map(groupLabel).join(', ')+'.':
               (english?'No extra muscle sets needed.':'Sem séries adicionais por grupo nesta sessão.');
-            draft={...draft,exercises:combined,summary:selectedGroups.length?draft.summary+' '+note:draft.summary,
-              effortNote:goal==='muscle'?effortNote(draft.week?.phase,reducedWeek,english):undefined,
+            draft={...draft,trainingGoal:goal,trainingRole:role,exercises:combined,summary:selectedGroups.length?draft.summary+' '+note:draft.summary,
+              effortNote:(structured||goal==='muscle')?effortNote(draft.week?.phase,reducedWeek,english):undefined,
               estimatedMinutes:(draft.estimatedMinutes??strengthMinutes-reserved)+spent+(dailyCardio?cardioMinutes:0),
               cardio:dailyCardio?{exerciseId:selectedCardioId,seconds:cardioMinutes*60}:draft.cardio};
           }
@@ -668,7 +690,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
       {mode !== 'port' && <p className="hint">{t('coach.plansRest')}</p>}
       {mode!=='port'&&<PlanPreferences settings={settings} en={english} options={availableCatalog}
         catalog={[...availableCatalog,...(exercises??[]),...homeMovements.values()]} model={model} destination={destination??provider}
-        context={[goal,trainingLevel,venue,focus,(multiMode||mode==='split'?strengthMinutes:minutes)+' min',...(multiMode||mode==='split'?selectedWeek.map(day=>t('wd.short.'+day.weekday)):[])].join(' · ')}
+        context={[t('coach.goal.'+goal),t('coach.level.'+trainingLevel,[exerciseCount]).split(' · ')[0],t('coach.venue.'+venue),mode==='split'?t('coach.split.'+split):t('coach.role.'+roleChoice),(multiMode||mode==='split'?strengthMinutes:minutes)+' min',...(multiMode||mode==='split'?selectedWeek.map(day=>t('wd.short.'+day.weekday)):[])].join(' · ')}
         inventory={restrictEquipment?inventory.slice(0,100).map(x=>[x.name,x.quantity&&x.quantity+' un.',x.unitWeightKg&&x.unitWeightKg+' kg'].filter(Boolean).join(' ')):[]}
         weight={weightLoss?weightLabel(currentKg)+' → '+weightLabel(targetKg):undefined}
         references={mode==='reference'?[...new Set((multiMode?forSource.flatMap(d=>d.reference?[d.reference]:[]):reference?[reference]:[]).flatMap(r=>r.exercises.map(ex=>ex.name)))]:[]}
@@ -684,7 +706,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
               name="coach-plan-mode"
               value={m}
               checked={mode === m} disabled={busy || readingReference || portBusy}
-              onChange={() => { setMode(m); setReference(undefined); onFileItems([]); setSourceDays({}); resetPreview(); }}
+              onChange={() => { setMode(m); setManualDays(false); setReference(undefined); onFileItems([]); setSourceDays({}); resetPreview(); }}
             />
             <span>{t(m === 'reference' ? 'coach.planModeReference' : m === 'split' ? 'coach.planModeSplit' : 'coach.portTitle')}</span>
           </label>
@@ -700,39 +722,34 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
       </section>}
       {mode !== 'port' && <form onSubmit={(event) => { event.preventDefault(); if (mode === 'reference') void generate(); }}>
         <fieldset className="coach-plan-inputs" disabled={busy}>
+          <TrainingChoice goal={goal} role={mode==='reference'?roleChoice:undefined}
+            onType={g=>{setGoal(g);resetPreview();resetMultiPreview()}}
+            onRole={r=>{setRoleChoice(r);setManualDays(false);resetPreview();resetMultiPreview()}}
+            en={english} settings={settings?{...settings,...memoryPending}:settings} save={changeMemory}
+            stats={(multiMode||mode==='split'?[...new Set(selectedWeek.flatMap(d=>d.role==='cardio'?[]:[d.role]))]:[roleChoice]).map(statsFor)}/>
           <div className="coach-plan-fields planner-grid">
             <label><span id="coach-venue-label">{t('coach.venue')}</span><select aria-labelledby="coach-venue-label" value={venue}
               onChange={(event) => { setVenue(event.target.value as PlanVenue); resetPreview(); resetMultiPreview(); }}>
               <option value="home">{t('coach.venue.home')}</option>
               <option value="gym">{t('coach.venue.gym')}</option>
             </select></label>
-            <label><span id="coach-goal-label">{t('coach.goal')}</span><select aria-labelledby="coach-goal-label" value={goal}
-              onChange={(event) => { setGoal(event.target.value as PlanGoal); resetPreview(); resetMultiPreview(); }}>
-              {(['general', 'strength', 'muscle', 'weight-loss'] as const).map((value) => <option key={value} value={value}>{t('coach.goal.' + value)}</option>)}
-            </select></label>
             <label><span id="coach-level-label">{t('coach.trainingLevel')}</span>
               <select aria-labelledby="coach-level-label" aria-describedby="coach-level-help" value={trainingLevel}
                 onChange={(event) => { setTrainingLevel(event.target.value as TrainingLevel); resetPreview(); resetMultiPreview(); }}>
                 {(['beginner', 'intermediate', 'advanced'] as const).map((value) => <option key={value} value={value}>
-                  {fullWeek?t('coach.level.'+value,[trainingLevelCounts[value]]).split(' · ')[0]:t('coach.level.' + value, [trainingLevelCounts[value]])}
+                  {(structured||fullWeek)?t('coach.level.'+value,[trainingLevelCounts[value]]).split(' · ')[0]:t('coach.level.' + value, [trainingLevelCounts[value]])}
                 </option>)}
               </select>
-              <span className="hint" id="coach-level-help">{fullWeek?(english?'Exercise count adapts to the time and daily priorities.':'A quantidade se ajusta ao tempo e aos grupos diários.'):t('coach.levelHelp')}</span>
+              <span className="hint" id="coach-level-help">{(structured||fullWeek)?(english?'Exercise count adapts to the time and daily priorities.':'A quantidade se ajusta ao tempo e aos grupos diários.'):t('coach.levelHelp')}</span>
             </label>
-            {mode === 'reference' && (
-              <label><span id="coach-focus-label">{t('coach.focus')}</span><select aria-labelledby="coach-focus-label" value={focus}
-                onChange={(event) => { setFocus(event.target.value as PlanFocus); resetPreview(); resetMultiPreview(); }}>
-                {(['full', 'upper', 'lower'] as const).map((value) => <option key={value} value={value}>{t('coach.focus.' + value)}</option>)}
-              </select></label>
-            )}
             <label><span id="coach-duration-label">{dailyCardio&&separateCardio?(english?'Strength training (min)':'Musculação (min)'):t('coach.minutes')}</span><input type="number" required min={15} max={90} value={minutes || ''}
               aria-labelledby="coach-duration-label" aria-describedby="coach-duration-help"
               onChange={(event) => { setMinutes(Number(event.target.value)); resetPreview(); resetMultiPreview(); }} />
-              <button type="button" className="btn ghost" onClick={()=>{setMinutes(20);setTrainingLevel('beginner');resetPreview();resetMultiPreview()}}>{english?'20 min · 4 movements':'20 min · 4 movimentos'}</button>
+              <button type="button" className="btn ghost" onClick={()=>{setMinutes(20);setTrainingLevel('beginner');resetPreview();resetMultiPreview()}}>{structured?(english?'20 min · Short session':'20 min · Treino curto'):(english?'20 min · 4 movements':'20 min · 4 movimentos')}</button>
               <span className="hint" id="coach-duration-help">{dailyCardio&&separateCardio?(english?'Strength only, including rest.':'Só musculação, incluindo descansos.'):t('coach.sessionDurationHelp')}</span></label>
               {(mode==='split'||multiMode)&&<label>{english?'Cycle from today':'Ciclo a partir de hoje'}
                 <select id="coach-cycle" value={cycle} onChange={e=>{setCycle(Number(e.target.value));resetMultiPreview()}}>
-                  <option value={0}>{english?'Keep current settings':'Manter configuração atual'}</option>
+                  <option value={0}>{english?'No cycle':'Sem ciclo'}</option>
                   {[4,5,6,7,8,10,12].map(n=><option key={n} value={n}>{n} {english?'weeks':'semanas'}</option>)}
                 </select></label>}
               {(multiMode||mode==='split')&&<label>{english?'Recovery check-in':'Como está a recuperação?'}
@@ -741,12 +758,12 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
                   <option value="tired">{english?'Tired · reduce sets':'Cansaço · reduzir séries'}</option>
                 </select></label>}
             <div className="forge-options">
-              <div className="planner-progress"><label><input type="checkbox" checked={progress&&(!(multiMode||mode==='split')||(!light&&checkIn!=='tired'))} disabled={(multiMode||mode==='split')&&(light||checkIn==='tired')} onChange={e=>setProgress(e.target.checked)} /> {english?'Double progression for weighted movements':'Progressão dupla com carga'}</label>
+              <div className="planner-progress"><label><input type="checkbox" checked={progress&&(!(multiMode||mode==='split')||(!light&&checkIn!=='tired'))} disabled={(multiMode||mode==='split')&&(light||checkIn==='tired')} onChange={e=>{setProgress(e.target.checked);resetPreview();resetMultiPreview()}} /> {english?'Double progression for weighted movements':'Progressão dupla com carga'}</label>
               <p className="hint">{english?'Reps first, then weight. Check the target before lifting.':'Primeiro repetições, depois carga. Confirme a meta antes de treinar.'}</p></div>
               {(multiMode||mode==="split")&&<label><input type="checkbox" checked={light} onChange={e=>{setLight(e.target.checked);resetMultiPreview()}} /> {english?'Lighter week · one set per movement':'Semana leve · uma série por exercício'}</label>}
             </div>
           </div>
-          {!!cycle&&fullWeek&&!reducedWeek&&<CyclePreview weeks={cycle} en={english}/>}
+          {!!cycle&&(mode==='split'||multiMode)&&(fullWeek||structured)&&!reducedWeek&&<CyclePreview weeks={cycle} en={english}/>}
           <div className="coach-inventory-choice">
             {venue === 'home' ? <span className="hint">{inventory.length
               ? t('coach.homeEquipmentList', [inventory.map(({ name, quantity, unitWeightKg }) =>
@@ -775,7 +792,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
                 <div><span className="coach-step">01</span><h3 id="coach-source-days-title">{t('coach.trainingDays')}</h3></div>
                 <span className="coach-day-count">{t(sourceWeekdays.size === 1 ? 'coach.oneDaySelected' : 'coach.daysSelected', [sourceWeekdays.size])}</span>
               </div>
-              <p className="hint">{automaticFull?(english?'Select the days for your full-body sessions.':'Marque os dias para treinar o corpo inteiro.'):t('coach.chooseDaysHelp')}</p>
+              <p className="hint">{automaticRole?(english?'Select the days for ':'Marque os dias para ')+t('coach.role.'+roleChoice).toLowerCase()+'.':t('coach.chooseDaysHelp')}</p>
               <WeekdayPicker labelledBy="coach-source-days-title" selected={sourceWeekdays} onToggle={(day) => {
                 setSourceDays((previous) => ({ ...previous, [day]: previous[day] ? undefined : { key: 'new' } }));
                 resetPreview(); resetMultiPreview();
@@ -786,8 +803,8 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
               reference={reference} onReading={setReadingReference}
               onChange={(value) => { setReference(value); resetPreview(); resetMultiPreview(); }}
               onItems={onFileItems} />
-            {sourceWeekdays.size>0&&focus==='full'&&<label className="manual-days"><input type="checkbox" checked={manualDays} onChange={e=>{setManualDays(e.target.checked);resetMultiPreview()}}/> {english?'Customize each day':'Personalizar cada dia'}</label>}
-            {sourceWeekdays.size > 0 && !automaticFull && <fieldset className="coach-plan-inputs coach-schedule-card" disabled={busy}>
+            {sourceWeekdays.size>0&&<label className="manual-days"><input type="checkbox" checked={manualDays} onChange={e=>{setManualDays(e.target.checked);resetMultiPreview()}}/> {english?'Customize each day':'Personalizar cada dia'}</label>}
+            {sourceWeekdays.size > 0 && !automaticRole && <fieldset className="coach-plan-inputs coach-schedule-card" disabled={busy}>
               <legend className="sr-only">{t('coach.sourceSchedule')}</legend>
               <div className="coach-schedule-heading"><div><span className="coach-step">02</span>
                 <h3>{t('coach.configureDays')}</h3></div></div>
@@ -834,9 +851,9 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
               </ul>
             </details>}
             {destination && <p className="hint">{t('coach.destination', [destination])}</p>}
-            {!multiMode && exercises && options.length < exerciseCount && <p className="hint">{t('coach.levelNeeds', [exerciseCount])}</p>}
+            {!multiMode && exercises && options.length < minimum && <p className="hint">{t('coach.levelNeeds', [minimum])}</p>}
             <div className="self-host-actions">
-              {!multiMode && <button className="btn" disabled={preferenceConflict || !model || busy || readingReference || options.length < exerciseCount} type="submit">
+              {!multiMode && <button className="btn" disabled={preferenceConflict || !model || busy || readingReference || options.length < minimum} type="submit">
                 {external ? t('coach.sendPlan', [external]) : t('coach.generatePlan')}
               </button>}
               {multiMode && (
@@ -858,7 +875,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
                 <span id="coach-split-label">{t('coach.splitLabel')}</span>
                 <select aria-labelledby="coach-split-label" value={split}
                   onChange={(event) => { setSplit(event.target.value as SplitKind); resetMultiPreview(); }}>
-                  {(['upper-lower', 'upper-lower-cardio', 'full-body', 'push-pull-legs'] as const).map((s) => (
+                  {(['upper-lower', 'upper-lower-cardio', 'full-body', 'push-pull-legs','ppl-upper-lower'] as const).map((s) => (
                     <option key={s} value={s}>{t('coach.split.' + s)}</option>
                   ))}
                 </select>
@@ -900,6 +917,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
 
       {result && (
         <div className="coach-proposal self-host-card">
+          <TrainingBadge entry={result}/>
           <h3>{result.name}</h3>
           <p>{result.summary}</p>
           {comparisonNotice(result)}
@@ -907,9 +925,11 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
           <ul className="self-host-list">
             {result.exercises.map(({ exerciseId, sets, reps=0, restSec }) => {
               const variants = alternativesFor(exerciseId);
+              const move=eligible.find(e=>e.id===exerciseId);
               return <li key={exerciseId}>
                 <strong>{display(eligible.find(({ id }) => id === exerciseId)??{id:exerciseId,name:exerciseId})}</strong>
                 <span>{t('coach.planSet', [sets, reps, restSec])}</span>
+                {progress&&move&&usesExternalLoad(move)&&<span className="hint">{english?'Target range':'Faixa alvo'} · {targetRange(reps,repCeiling)}</span>}
                 {!!variants.length && <span className="coach-alternatives hint">
                   {t('coach.variants', [variants.map(display).join(' · ')])}
                 </span>}
@@ -1060,7 +1080,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
                             <button type="button" className="btn ghost" onClick={()=>setSwap(undefined)}>{t('tg.cancel')}</button>
                           </div>
                         </div>}
-                        {progress&&!light&&checkIn!=='tired'&&movement&&usesExternalLoad(movement)&&<span className="hint">{english?'Target range':'Faixa alvo'} · {Math.min(reps,repCeiling-1)}–{Math.min(repCeiling,reps+2)}</span>}
+                        {progress&&!light&&checkIn!=='tired'&&movement&&usesExternalLoad(movement)&&<span className="hint">{english?'Target range':'Faixa alvo'} · {targetRange(reps,repCeiling)}</span>}
                         {previous&&<span className="hint">{english?'Last session':'Última sessão'} · {previous.weightKg} kg × {previous.reps??'—'}</span>}
                         {movement&&restrictEquipment&&usesExternalLoad(movement)&&<LoadChoices exercise={movement} inventory={inventory} en={english}/>}
                         <span>{seconds?sets+' × '+seconds+' s'+(exerciseId==='home-side-plank'?(english?' · 15 s per side':' · 15 s por lado'):'')+' · '+restSec+(english?' s rest':' s de descanso'):t('coach.planSet', [sets, reps, restSec])}</span>

@@ -1,3 +1,4 @@
+import { trainingGoals, trainingRoles } from '@forja/core';
 import { lockBackup } from './backup-envelope';
 import { currentProfile, isMain, anyWorkout } from './training-profiles';
 import { UiError } from './ui-error';
@@ -80,7 +81,9 @@ const set = fields({
   reps: optNumber, weightKg: optNumber, sec: optNumber, distanceM: optNumber, speedKmh: optNumber, done: boolean, note: optString,
   effort: optional(fields({ rir: optNumber, rpe: optNumber })),
 });
+const trainingTags={trainingGoal:optional(oneOf(...trainingGoals)),trainingRole:optional(oneOf(...trainingRoles))};
 const settings = fields({
+  adaptTraining:optional(boolean),shareTrainingSummary:optional(boolean),trainingMemorySince:optNumber,
   pinnedExercises: optional(list(id)), avoidedExercises: optional(list(id)),
   shareReference: optional(boolean), shareInventory: optional(boolean), shareWeight: optional(boolean),
   cycleStart: optional(date), cycleWeeks: optional(oneOf(4,5,6,7,8,10,12)), cycleRoutineIds: optional(list(id)),
@@ -97,13 +100,13 @@ const validRow: Record<TableName, (value: unknown) => boolean> = {
   categories: fields({ id, name: id, slug: id, color: string, order: number, createdAt: number, updatedAt: number }),
   exercises: fields({ id, name: id, mode: oneOf('reps', 'time', 'cardio'), primaryMuscle: muscle,
     secondaryMuscles: list(muscle), equipment: list(string), demo, instructions: optString, note: optString }),
-  routines: fields({ id, trainingPhase: optional(oneOf(0,1,2)), name: id, categoryId: id, note: optString, createdAt: number, updatedAt: number,
+  routines: fields({ ...trainingTags, id, trainingPhase: optional(oneOf(0,1,2)), name: id, categoryId: id, note: optString, createdAt: number, updatedAt: number,
     exercises: list(fields({ exerciseId: id, sets: integer, targetReps: optString, targetSec: optNumber, targetSecMax: optNumber, targetWeightKg: optNumber,
       restSec: optNumber, homeLoad: optional((v)=>typeof v==="boolean"), progression: policy, incrementKg: optNumber, targetDistanceM: optNumber,
       targetSpeedKmh: optNumber, supersetGroup: optional(integer), trainingMaxKg: optNumber, trainingMaxIncrementKg: optNumber })) }),
   weekPlan: fields({ weekday, routineId: (value) => value === null || id(value) }),
   dayOverrides: fields({ dateISO: date, routine: (value) => value === null || id(value) }),
-  workouts: fields({ id, dateISO: date, createdAt: number, durationSec: optNumber, routineId: optional(id), routineName: optString,
+  workouts: fields({ ...trainingTags, id, dateISO: date, createdAt: number, durationSec: optNumber, routineId: optional(id), routineName: optString,
     categoryId: optional(id), note: optString, entries: list(fields({ exerciseId: id, sets: list(set), warmupSets: optional(list(set)), target })),
     prs: optional(list(fields({ exerciseId: id, kind: oneOf('1rm', 'weight', 'reps'), value: nonnegative }))) }),
   bodyweight: fields({ dateISO: date, kg: nonnegative }),
@@ -205,7 +208,8 @@ export async function restoreBackup({ data }: ParsedBackup, mode: BackupMode): P
       if (rows === undefined) continue;
       const table = backupTables[name] as unknown as Table<Row>;
       if (mode === 'replace') await table.clear();
-      await table.bulkPut(rows);
+      // Importing a file must not grant a new provider permission.
+      await table.bulkPut(name==='settings'?rows.map(row=>({...row,shareTrainingSummary:false})):rows);
       counts[name] = rows.length;
     }
     return counts;

@@ -1,3 +1,4 @@
+import { trainingGoals, trainingRoles } from '../../../packages/core/src/training.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash, randomUUID } from 'node:crypto';
 
@@ -45,16 +46,18 @@ const routineEntry = (value) => object(value) && keyText(value.exerciseId) && in
   && ['targetSec', 'restSec', 'incrementKg', 'targetDistanceM', 'targetSpeedKmh', 'trainingMaxKg',
     'trainingMaxIncrementKg', 'supersetGroup'].every((key) => optional(value[key], finite));
 
+const validTraining = v => optional(v.trainingGoal,g=>trainingGoals.includes(g)) &&
+  optional(v.trainingRole,r=>trainingRoles.includes(r)) && optional(v.trainingPhase,n=>integer(n,0,2));
 const validateByKind = {
   categories: (v, id) => matchesId(v, id) && text(v.name) && text(v.slug) && /^#[0-9a-f]{6}$/i.test(v.color)
     && finite(v.order) && finite(v.createdAt) && finite(v.updatedAt),
   exercises: (v, id) => matchesId(v, id) && text(v.name) && mode(v.mode) && muscle(v.primaryMuscle)
     && list(v.secondaryMuscles, muscle, 30) && list(v.equipment, (item) => text(item), 80),
-  routines: (v, id) => matchesId(v, id) && text(v.name) && keyText(v.categoryId)
+  routines: (v, id) => matchesId(v, id) && validTraining(v) && text(v.name) && keyText(v.categoryId)
     && finite(v.createdAt) && finite(v.updatedAt) && list(v.exercises, routineEntry, 250),
   weekPlan: (v, id) => String(v.weekday) === id && (v.routineId === null || keyText(v.routineId)),
   dayOverrides: (v, id) => v.dateISO === id && (v.routine === null || keyText(v.routine)),
-  workouts: (v, id) => matchesId(v, id) && date(v.dateISO) && finite(v.createdAt)
+  workouts: (v, id) => matchesId(v, id) && validTraining(v) && date(v.dateISO) && finite(v.createdAt)
     && optional(v.routineId, keyText) && optional(v.durationSec, finite) && list(v.entries, workoutEntry, 250),
 };
 

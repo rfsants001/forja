@@ -26,6 +26,7 @@ export { movementIdentity as exerciseIdentity } from '../../../packages/core/src
 function legCoreSlots(input, count) {
   if (count < 6) return 0;
   if (input.reference) return Math.min(2, input.reference.exercises.filter(exercise => movementFamilyFor(exercise)?.startsWith('core-')).length);
+  if(['strength','hybrid','endurance'].includes(input.goal))return (input.week?.role??input.focus)==='lower'?1:0;
   return (input.week?.variant ?? 0) % 2;
 }
 

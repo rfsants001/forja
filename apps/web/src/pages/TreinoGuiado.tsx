@@ -1,3 +1,4 @@
+import { TrainingBadge } from '../components/TrainingChoice';
 import { buildActiveExercise, progressionHistory } from '../lib/session-target';
 // Página de treino guiado — sessão ativa.
 // Rota: /treino  (wiring feito em App.tsx pelo caller)
@@ -755,7 +756,7 @@ export function TreinoGuiado() {
         start({
           dateISO: today,
           routineId: routine.id,
-          routineName: routine.name,
+          routineName: routine.name, trainingGoal:routine.trainingGoal, trainingRole:routine.trainingRole,
           categoryId: routine.categoryId,
           exercises,
         });
@@ -1014,7 +1015,7 @@ export function TreinoGuiado() {
       <header className="tg-topbar">
         <div>
           <p className="session-label">{t("home.ongoing")}</p>
-          <h1 className="tg-title">{active.routineName ?? routine?.name ?? 'Treino livre'}</h1>
+          <TrainingBadge entry={active}/><h1 className="tg-title">{active.routineName ?? routine?.name ?? 'Treino livre'}</h1>
         </div>
         <div className="session-tally">
           <span>{completedSets} de {plannedSets} séries</span>

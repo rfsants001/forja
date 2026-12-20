@@ -1,3 +1,4 @@
+import type { TrainingTags } from '@forja/core';
 import { draftKey } from '../lib/training-profiles';
 // Store do treino ATIVO — estado efêmero e device-local.
 // Persiste em localStorage (middleware persist do Zustand) para sobreviver a
@@ -52,7 +53,7 @@ export interface RestState {
 }
 
 /** Sessão de treino em andamento. */
-export interface ActiveSession {
+export interface ActiveSession extends TrainingTags {
   /** ID gerado em start(), reutilizado como id do WorkoutLog em finish(). */
   id: string;
   dateISO: string;
@@ -273,6 +274,8 @@ export const useSessionStore = create<SessionState>()(
           dateISO: active.dateISO,
           routineId: active.routineId,
           routineName: active.routineName,
+          ...(active.trainingGoal?{trainingGoal:active.trainingGoal}:{}),
+          ...(active.trainingRole?{trainingRole:active.trainingRole}:{}),
           categoryId: active.categoryId,
           entries,
           durationSec,

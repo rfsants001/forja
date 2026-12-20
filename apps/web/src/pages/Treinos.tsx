@@ -1,3 +1,4 @@
+import { TrainingBadge } from '../components/TrainingChoice';
 import { AgendaHistory } from '../components/AgendaHistory';
 import { useLang, useT } from '../lib/i18n';
 import '../styles/setup.css';
@@ -216,7 +217,7 @@ function RoutineRow({ routine, color, activeId, onDelete }: {
         style={color ? { borderLeftColor: color, borderLeftWidth: 3 } : undefined} aria-label={t('tr.editAria', [routine.name])}>
         <div className="routine-info">
           <div className="routine-name">{routine.name}</div>
-          <div className="routine-meta">{t('ui.exercisesTotal', [routine.exercises.length, routine.exercises.length === 1 ? '' : 's'])}{routine.note ? ` · ${routine.note}` : ''}</div>
+          <TrainingBadge entry={routine}/><div className="routine-meta">{t('ui.exercisesTotal', [routine.exercises.length, routine.exercises.length === 1 ? '' : 's'])}{routine.note ? ` · ${routine.note}` : ''}</div>
         </div>
       </Link>
       {routine.exercises.length > 0 && (activeId === null || resume) && (

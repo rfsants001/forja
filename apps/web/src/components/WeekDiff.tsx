@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { readAgenda } from '../lib/agenda-versions';
+import { targetRange } from '../lib/coach-plan';
 import { workingTime, type Day } from '../lib/week-review';
 import { coachName } from '../lib/coach-names';
 import { useT } from '../lib/i18n';
@@ -34,7 +35,7 @@ export function WeekDiff({days,catalog,en,progress,maxReps}:{days:Day[];catalog:
       const old=new Map(prior.map(e=>[e.exerciseId,e.sets+' × '+(e.targetReps??(e.targetSec??0)+' s')]));
       const fresh=new Map(next.exercises.map(e=>{
         const meta=lib.get(e.exerciseId);
-        const goal=e.seconds?e.seconds+' s':progress&&meta&&usesExternalLoad(meta)?Math.min(e.reps??0,maxReps-1)+'–'+Math.min(maxReps,(e.reps??0)+2):String(e.reps);
+        const goal=e.seconds?e.seconds+' s':progress&&meta&&usesExternalLoad(meta)?targetRange(e.reps??0,maxReps):String(e.reps);
         return [e.exerciseId,e.sets+' × '+goal];
       }));
       if(next.cardio)fresh.set(next.cardio.exerciseId,'1 × '+next.cardio.seconds+' s');

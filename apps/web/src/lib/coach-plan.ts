@@ -1,3 +1,4 @@
+import type { TrainingGoal, TrainingTags } from '@forja/core';
 import { db } from '../db/db';
 import { upsertExercise, upsertRoutine } from '../db/repo';
 import { syncWrite } from '../db/sync-write';
@@ -6,7 +7,7 @@ import { SyncError } from './sync-client';
 import { homeMovements, needsDumbbellPair } from './home-exercises';
 import { cardioExercises } from './coach-cardio';
 
-export type PlanGoal = 'strength' | 'muscle' | 'general' | 'weight-loss';
+export type PlanGoal = TrainingGoal;
 export type PlanFocus = 'full' | 'upper' | 'lower';
 export type PlanVenue = 'home' | 'gym';
 export type TrainingLevel = 'beginner' | 'intermediate' | 'advanced';
@@ -19,7 +20,7 @@ export interface PlanExercise {
   seconds?: number;
   restSec: number;
 }
-export interface CoachPlanResult {
+export interface CoachPlanResult extends TrainingTags {
   name: string;
   summary: string;
   estimatedMinutes?: number;
@@ -51,6 +52,11 @@ export function usesExternalLoad(exercise: import('@forja/core').Exercise) {
   return exerciseRequirements(exercise).some(k=>['halter','barra ez','barra reta','barra hexagonal','kettlebell','anilha','polia','maquina'].includes(k));
 }
 
+export function targetRange(reps:number,max:number){
+  const limit=max===8&&reps>=8?12:max;
+  return Math.min(reps,limit-1)+'–'+Math.min(limit,reps+2);
+}
+
 export async function saveCoachPlan(plan: CoachPlanResult, categoryId: string, useInventory: boolean, note?: string, progress=true, maxReps=20) {
   return syncWrite(['routines', 'categories', 'exercises', 'settings'], async () => {
     const [category, catalog] = await Promise.all([
@@ -80,7 +86,7 @@ export async function saveCoachPlan(plan: CoachPlanResult, categoryId: string, u
       if (!saved) await upsertExercise(available);
     }
     return upsertRoutine({
-      name: plan.name, categoryId, note, trainingPhase:plan.week?.phase, order: ((await db.routines.orderBy('order').last())?.order ?? -1) + 1,
+      name: plan.name, categoryId, note, trainingGoal:plan.trainingGoal, trainingRole:plan.trainingRole, trainingPhase:plan.week?.phase, order: ((await db.routines.orderBy('order').last())?.order ?? -1) + 1,
       exercises: [...plan.exercises.map(({ exerciseId, sets, reps=0, restSec, seconds },index) => {
         if(seconds)return {exerciseId,sets,restSec,targetSec:seconds,progression:'off' as const,
           ...(exerciseId==='home-side-plank'?{note:settings?.lang==='en'?'Switch sides at 15 s.':'Troque de lado aos 15 s.'}:{})};
@@ -88,7 +94,7 @@ export async function saveCoachPlan(plan: CoachPlanResult, categoryId: string, u
         const loaded=usesExternalLoad(exercise);
         const adaptive=progress&&loaded;
         return {exerciseId,sets,restSec,...(plan.effortNote?{note:plan.effortNote}:{}),
-          targetReps:adaptive?Math.min(reps,maxReps-1)+'–'+Math.min(maxReps,reps+2):String(reps),
+          targetReps:adaptive?targetRange(reps,maxReps):String(reps),
           progression:adaptive?'double' as const:'off' as const,
           ...(loaded&&useInventory?{homeLoad:true}:{})};
       }), ...(cardio ? [{ exerciseId: cardio.exerciseId, sets: 1, targetSec: cardio.seconds,

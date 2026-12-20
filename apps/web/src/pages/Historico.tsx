@@ -1,3 +1,4 @@
+import { TrainingBadge } from '../components/TrainingChoice';
 import { completedPlan } from '../lib/session-target';
 // Tela de histórico de treinos.
 // Rota: /historico (wiring em App.tsx).
@@ -278,7 +279,7 @@ function WorkoutCard({ workout, routineName, categoryColor, exerciseMap, onDelet
             <span className="hist-cat-dot" style={{ background: categoryColor }} aria-hidden="true" />
           )}
           <span className="hist-card-info">
-            <span className="hist-card-title">{routineName}</span>
+            <span className="hist-card-title">{routineName}</span><TrainingBadge entry={workout}/>
             <span className="hist-card-meta">
               {!!workout.routineId&&!completedPlan(workout)&&!workout.entries.some(e=>e.target.unknown)&&<span className="hist-meta-chip">{document.documentElement.lang==='en'?'Partial':'Parcial'}</span>}
               {duration && <span className="hist-meta-chip"><Clock size={12} aria-hidden="true" />{duration}</span>}

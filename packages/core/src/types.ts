@@ -1,3 +1,4 @@
+import type {TrainingTags} from './training.js';
 // Modelo de domínio do Forja. Tipado e normalizado — a mesma fonte de verdade que web e
 // (futuramente) api importam. Sem React, sem Node: só tipos e regras puras.
 //
@@ -100,7 +101,7 @@ export interface RoutineExercise {
 }
 
 /** Rotina nomeada (um "treino") dentro de uma categoria. */
-export interface Routine {
+export interface Routine extends TrainingTags {
   /** Position in a repeated hypertrophy rotation. Absent on ordinary routines. */
   trainingPhase?: 0 | 1 | 2;
   id: string;
@@ -124,7 +125,7 @@ export interface DayOverride {
   routine: string | 'rest' | null;
 }
 
-/** Esforço opcional por série (Fase 5 — não afeta progressão/1RM por padrão). */
+/** Esforço opcional por série, considerado na adaptação de novas propostas. */
 export interface Effort {
   rir?: number;
   rpe?: number;
@@ -216,7 +217,7 @@ export interface PR {
 }
 
 /** Sessão de treino concluída. */
-export interface WorkoutLog {
+export interface WorkoutLog extends TrainingTags {
   id: string;
   dateISO: string;
   routineId?: string;
@@ -262,6 +263,9 @@ export interface EquipmentItem {
 
 /** Preferências do usuário. */
 export interface Settings {
+  adaptTraining?:boolean;
+  shareTrainingSummary?:boolean;
+  trainingMemorySince?:number;
   pinnedExercises?: string[];
   avoidedExercises?: string[];
   shareReference?: boolean;

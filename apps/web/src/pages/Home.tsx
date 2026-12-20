@@ -1,3 +1,4 @@
+import { TrainingBadge } from '../components/TrainingChoice';
 import { buildActiveExercise, completedPlan, progressionHistory } from '../lib/session-target';
 import { cycleStatus, recentWork, stageText, sessionStage } from '../lib/training-cycle';
 import { TrainingProfiles } from '../components/TrainingProfiles';
@@ -102,7 +103,7 @@ export function Home() {
       <div className="journal-grid">
         <section className="journal-panel journal-session" aria-labelledby="today-workout">
           <p className="journal-session-label"><Dumbbell size={16} aria-hidden />{active ? t("ui.activeSession") : t("home.today")}</p>
-          <div className="forge-title"><h2 id="today-workout">{title}</h2>
+          <TrainingBadge entry={active??routine}/><div className="forge-title"><h2 id="today-workout">{title}</h2>
           {hasToday&&<div className="forge-stamp" aria-hidden="true">{en?'DAY':'DIA'}<b>{String((date.getDay()+6)%7+1).padStart(2,'0')}</b>{en?'OF 07':'DE 07'}</div>}</div>
           {active ? (
             <p>{t('ui.sessionExercisesCount', [active.exercises.length])}</p>

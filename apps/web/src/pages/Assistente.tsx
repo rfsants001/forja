@@ -40,7 +40,7 @@ export function Assistente() {
   const edits = useLiveQuery(() => db.coachEdits.toArray(), []);
   const pending = useLiveQuery(() => db.syncOutbox.count(), []);
   const preview = end && workouts && routines && exercises
-    ? weeklyReview(end, workouts, routines, exercises, equipmentItems(settings)) : undefined;
+    ? weeklyReview(end, workouts, routines, exercises, equipmentItems(settings), settings) : undefined;
 
   const refreshProvider = useCallback(async (initializeDate = false) => {
     try {
@@ -142,6 +142,7 @@ export function Assistente() {
                   <div><dt>{t('hist.volume')}</dt><dd>{new Intl.NumberFormat(document.documentElement.lang).format(preview.volume)} kg</dd></div>
                 </dl>
                 {pending ? <p className="hint">{t('coach.pending')}</p> : null}
+                {preview.performance?.map(s=><p className="hint" key={s.goal+s.role}>{t('coach.goal.'+s.goal)} · {t('coach.role.'+s.role)} · {s.sessions} {settings?.lang==='en'?'sessions over 42 days':'sessões em 42 dias'} · {s.doneSets}/{s.plannedSets} {t('hist.workSets')} · {s.completed} {settings?.lang==='en'?'complete':'completas'} · {s.difficult} {settings?.lang==='en'?'difficult':'difíceis'} · {s.comfortable} {settings?.lang==='en'?'comfortable':'confortáveis'}</p>)}
                 <details><summary>{t('coach.candidates', [preview.candidates.length])}</summary>
                   <ul className="self-host-list">{preview.candidates.map((item) => (
                     <li key={item.routineId + ':' + item.index + ':' + item.toId}>{item.fromName} → {item.toName}</li>

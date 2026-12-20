@@ -1,3 +1,4 @@
+import { trainingGoals,trainingRoles,type TrainingGoal,type TrainingRole } from '@forja/core';
 import { useT } from '../lib/i18n';
 import '../styles/setup.css';
 import { useEffect, useRef, useMemo, useState } from 'react';
@@ -532,6 +533,8 @@ export function RotinaEditor() {
   // Estado do formulário
   const [name, setName] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [trainingGoal,setTrainingGoal]=useState<TrainingGoal|''>('');
+  const [trainingRole,setTrainingRole]=useState<TrainingRole>('full');
   const [note, setNote] = useState('');
   const [rexList, setRexList] = useState<RexDraft[]>([]);
 
@@ -552,6 +555,8 @@ export function RotinaEditor() {
         return;
       }
       setName(r.name);
+      setTrainingGoal(r.trainingGoal??'');
+      setTrainingRole(r.trainingRole??'full');
       setCategoryId(r.categoryId);
       setNote(r.note ?? '');
       setRexList(r.exercises.map((rex) => ({ ...rex, _key: newKey() })));
@@ -740,6 +745,7 @@ export function RotinaEditor() {
         ...(isNew ? {} : { id }),
         name: trimmed,
         categoryId,
+        trainingGoal:trainingGoal||undefined,trainingRole:trainingGoal?trainingRole:undefined,
         note: note.trim() || undefined,
         exercises: exs,
         order: 0,
@@ -828,6 +834,16 @@ export function RotinaEditor() {
           />
         </div>
 
+        <div className="review-columns manual-training">
+          <label>{t('coach.goal')}<select id="routine-goal" value={trainingGoal} onChange={e=>setTrainingGoal(e.target.value as TrainingGoal|'')}>
+            <option value="">{document.documentElement.lang==='en'?'Unclassified':'Sem classificação'}</option>
+            {trainingGoals.map(g=><option key={g} value={g}>{t('coach.goal.'+g)}</option>)}
+          </select></label>
+          {trainingGoal&&<label>{t('coach.focus')}<select id="routine-role" value={trainingRole} onChange={e=>setTrainingRole(e.target.value as TrainingRole)}>
+            {trainingRoles.map(r=><option key={r} value={r}>{t('coach.role.'+r)}</option>)}
+          </select></label>}
+        </div>
+        {trainingGoal&&<p className="hint">{document.documentElement.lang==='en'?'Classification preserves your existing exercises and sets.':'A classificação mantém seus exercícios e séries.'}</p>}
         <div className="field" style={{ marginBottom: 14 }}>
           <label htmlFor="routine-category">{t("ui.category")}</label>
           <select id="routine-category" required

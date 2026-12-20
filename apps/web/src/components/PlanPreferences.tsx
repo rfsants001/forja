@@ -60,6 +60,9 @@ export function PlanPreferences({settings,options,catalog,en,disabled,reset,mode
       <summary>{en?'AI privacy':'Privacidade da IA'} · {model||'—'}</summary>
       <p><strong>{destination||'—'} · {model||'—'}</strong></p>
       <p className="hint">{context}</p>
+      <p className="hint">{prefs.shareTrainingSummary&&prefs.adaptTraining!==false?
+        (en?'Training memory totals are included when available. See Training memory for details.':'Os totais da memória serão enviados quando disponíveis. Confira os valores em Memória do treino.'):
+        (en?'Training memory stays on this device.':'O resumo da memória fica no aparelho.')}</p>
       <p className="hint">{en?'Includes matching exercise IDs, names, muscles, equipment types, cycle, priorities, recovery and earlier proposals for this week. Optional fields below are saved per profile.':'Inclui IDs, nomes, músculos e tipos de resistência dos candidatos, ciclo, prioridades, recuperação e propostas desta semana. Preferências de envio são salvas por perfil.'}</p>
       <fieldset className="review-choice" disabled={disabled||pending}>
         <label><input type="checkbox" checked={prefs.shareInventory===true} onChange={e=>void save({shareInventory:e.target.checked})}/>

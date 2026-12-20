@@ -1,10 +1,30 @@
-# Forja 0.4.0 · Windows x64
+# Forja 0.4.1 · Windows x64
 
 ## Desktop
 
 Execute Forja-Windows-x64.exe e abra Forja pelo menu Iniciar. O instalador é por usuário e ainda não é assinado.
 
 O desktop usa a porta local 35577 e grava em um perfil próprio. O navegador e o aplicativo têm bancos separados. Para levar o histórico ao desktop, use o backup no Perfil ou o pareamento com a instalação self-hosted. Preserve uma cópia do backup antes da importação.
+
+## Tipos de treino na 0.4.1
+
+Em **Treinos → Criar com IA**, escolha o **Tipo de treino** e depois a **Divisão muscular**. Força, Hipertrofia, Força + hipertrofia, Resistência muscular, Condicionamento geral e Emagrecimento aceitam as seis divisões.
+
+| Divisão | Foco da sessão |
+| --- | --- |
+| Corpo inteiro | Pernas, empurrar e puxar |
+| Superior | Empurrar e puxar com a parte superior |
+| Inferior | Quadril, joelhos e trabalho de core quando couber |
+| Empurrar | Peito, ombros e tríceps |
+| Puxar | Costas, bíceps e acessórios de puxada |
+| Pernas | Quadríceps, posteriores, glúteos e panturrilhas |
+
+- Para uma sessão avulsa, deixe a semana sem dias marcados. Para repetir uma divisão, marque os dias. **Personalizar cada dia** permite misturar as divisões e incluir dias de cardio. **Por split** oferece também a sequência Empurrar, Puxar, Pernas, Superior e Inferior.
+- **Força** prioriza movimentos compostos de 4 a 8 repetições e pausas de 2 a 3 minutos, com acessórios de 8 a 12. **Força + hipertrofia** combina os primeiros movimentos de força com complementos de 8 a 15. **Resistência muscular** prioriza séries de 15 a 20, com séries menores em puxadas na barra sem assistência. As faixas são escolhas do Forja, ajustáveis no editor. O planejamento considera o princípio da especificidade descrito pelo [ACSM em 2026](https://pubmed.ncbi.nlm.nih.gov/41843416/) e a orientação sobre [resistência muscular local](https://pubmed.ncbi.nlm.nih.gov/19204579/).
+- Em sessões curtas, o Forja reduz séries extras e movimentos opcionais. Se o tempo for insuficiente para o mínimo, aumente a duração ou reduza os extras. Confira o plano antes de salvar e ajuste as cargas à sua capacidade.
+- Em **Memória do treino**, o aparelho compara até seis sessões dos últimos 42 dias do mesmo perfil, tipo e divisão. Com pelo menos duas sessões, dificuldades recorrentes ou menos de 75% das séries concluídas podem reduzir uma série ou repetição. Com todas as sessões completas, pelo menos duas confortáveis e nenhuma difícil, a progressão pode acrescentar uma repetição em um exercício com carga se houver tempo. Registre esforço e repetições para sinalizar folga. A memória não aumenta o peso automaticamente.
+- O resumo adicional fica no aparelho por padrão. Se você autorizar, o provedor recebe os totais de sessões, sessões completas, difíceis e confortáveis, séries previstas e realizadas, tipo, divisão e tendência. A revisão semanal continua mostrando seus próprios agregados antes do envio. Reiniciar a memória preserva o histórico. Restaurar as configurações de um backup desativa o envio do resumo. A adaptação usa contexto na geração e regras locais, sem retreinar o modelo.
+- Você pode classificar rotinas manuais ou antigas no editor sem mudar suas séries. Só novos registros gravados com tipo e divisão entram nessa comparação. O histórico anterior é preservado.
 
 ## Novidades da 0.4.0
 
