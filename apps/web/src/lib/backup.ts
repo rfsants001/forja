@@ -81,7 +81,7 @@ const set = fields({
   reps: optNumber, weightKg: optNumber, sec: optNumber, distanceM: optNumber, speedKmh: optNumber, done: boolean, note: optString,
   effort: optional(fields({ rir: optNumber, rpe: optNumber })),
 });
-const trainingTags={trainingGoal:optional(oneOf(...trainingGoals)),trainingRole:optional(oneOf(...trainingRoles))};
+const trainingTags={trainingVenue:optional(oneOf('home','gym')),trainingGoal:optional(oneOf(...trainingGoals)),trainingRole:optional(oneOf(...trainingRoles))};
 const settings = fields({
   adaptTraining:optional(boolean),shareTrainingSummary:optional(boolean),trainingMemorySince:optNumber,
   pinnedExercises: optional(list(id)), avoidedExercises: optional(list(id)),

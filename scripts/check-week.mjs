@@ -123,6 +123,7 @@ try{
     }
   }),inventory.map(item=>item.id==='dumbbells'?{...item,unitWeightKg:2}:item));
   await page.goto(origin+'/perfil/assistente');
+  await page.locator('.wizard-advanced>summary').click();
   const extras=process.env.FORJA_TEST_EXTRAS==='1';
   await page.locator('label:has(input[value=reference])').click();
   await page.locator('button[aria-labelledby], #montar-treino button').first().waitFor();
@@ -268,6 +269,7 @@ try{
   const switcher=page.getByRole('combobox',{name:'Perfil de treino',exact:true});
   if(preset&&abs) {
     await page.goto(origin+'/perfil/assistente');
+  await page.locator('.wizard-advanced>summary').click();
     await page.locator('.plan-policy summary').last().click();
     await page.getByRole('checkbox',{name:/nomes, pesos/}).click();
     await until(async()=>(await rows(page,'settings')).find(s=>s.id==='app')?.shareInventory,'inventory flag missing');
@@ -287,6 +289,7 @@ try{
   await page.locator('.journal-session').waitFor();
   assert.equal(await switcher.inputValue(),gym);
   await page.goto(origin+'/perfil/assistente');
+  await page.locator('.wizard-advanced>summary').click();
   assert.equal(await page.locator('select[aria-labelledby=coach-venue-label]').inputValue(),'gym');
   if(preset&&abs) {
     await page.locator('.plan-policy summary').last().click();

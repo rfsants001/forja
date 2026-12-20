@@ -75,6 +75,7 @@ try{
     }
   }),inventory.map(item=>item.id==='dumbbells'?{...item,unitWeightKg:2}:item));
   await page.goto(origin+'/perfil/assistente');
+  await page.locator('.wizard-advanced>summary').click();
   const choices=page.locator('.training-divisions button');
   const goal=page.locator('select[aria-labelledby=coach-goal-label]');
   const proposal=page.locator('.coach-proposal');
@@ -129,6 +130,7 @@ try{
   assert.equal(record.trainingRole,'legs');
   assert.equal(record.trainingGoal,'strength');
   await page.goto(origin+'/perfil/assistente');
+  await page.locator('.wizard-advanced>summary').click();
   await choices.last().click();
   const memory=page.locator('.training-memory');
   await memory.locator('summary').click();
@@ -155,6 +157,7 @@ try{
       };
     }),{record,rir});
     await page.reload();
+    await page.locator('.wizard-advanced>summary').click();
     await choices.last().click();
     await page.locator('[aria-labelledby=coach-level-label]').selectOption('advanced');
     await page.locator('[aria-labelledby=coach-duration-label]').fill('60');

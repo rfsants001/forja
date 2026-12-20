@@ -1,3 +1,4 @@
+import { gymChoices } from './gym-rotation.mjs';
 import { movementIdentity, movementFamilyFor, isUnilateralMovement } from '../../../packages/core/src/coach-movements.ts';
 import { assert } from './storage.mjs';
 
@@ -157,7 +158,10 @@ export function fullBodyBlock(input, model, limit, layout, priority,short=false)
     // different pattern. Prefer an actual bridge/thrust on the glute slot.
     const bridges=slot==='glutes'?candidates.filter(c=>c.family==='hip-extension'):[];
     const pool=bridges.length?bridges:candidates;
-    return pool.sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];
+    const first=pool.sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];
+    if(input.venue!=='gym'||prior||!first)return first;
+    const press=slot==='chest'&&!input.pins?.includes(first.id)?pool.find(e=>e.family==='chest-press'):undefined;
+    return gymChoices(input,press??first,pool,previous);
   }
   // A daily request takes an actual exercise slot, never credit from a secondary muscle.
   const order=[...new Set([...template.slice(0,3),...requested,...(priority?[priority]:[]),...template.slice(3),'hamstrings','glutes','calves','abs','lateral'])];

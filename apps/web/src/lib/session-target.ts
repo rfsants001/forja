@@ -22,7 +22,7 @@ export function buildActiveExercise(config: RoutineExercise, exercise: Exercise,
   let prescription = nextPrescription({ workouts, config, routineId });
   if((config.homeLoad||adaptive)&&config.progression==='double'&&config.targetReps){
     const {min,max}=parseRepsRange(config.targetReps);
-    prescription=guidedLoad({config,exercise,logs:workouts,routineId,inventory:equipmentItems(settings),min,max,
+    prescription=guidedLoad({config,exercise,logs:workouts,routineId,inventory:config.homeLoad?equipmentItems(settings):[],min,max,
       prescription,en:settings.lang==='en',phase,recovery,calibration,strained});
   }else if(recovery){
     prescription={...prescription,weightKg:undefined,reason:undefined,

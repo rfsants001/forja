@@ -91,6 +91,7 @@ try{
     }
   }),inventory.map(item=>item.id==='dumbbells'?{...item,unitWeightKg:2}:item));
   await page.goto(origin+'/perfil/assistente');
+  await page.locator('.wizard-advanced>summary').click();
   await page.getByRole('button',{name:'Usar modelo',exact:true}).click();
   await page.locator('.muscle-picks input[value=abs]').check();
   const preferences=page.locator('.plan-policy details').first();

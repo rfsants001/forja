@@ -33,6 +33,11 @@ function legCoreSlots(input, count) {
 function compositionProfile(input, count) {
   const role = input.week?.role ?? input.focus;
   const requirements = [...(priorities[role]?.[(input.week?.variant ?? 0) % 2] ?? [])].map(family => ({ family, count: 1 }));
+  if(input.venue==='gym'&&['full','upper'].includes(role)&&!requirements.some(r=>r.family==='chest-press')){
+    const overhead=requirements.findIndex(r=>r.family==='overhead-press');
+    if(overhead>=0&&count===3)requirements.splice(overhead,1);
+    requirements.splice(1,0,{family:'chest-press',count:1});
+  }
   if (role === 'pull') requirements.push({ family: 'biceps-curl', count: count >= 6 ? 2 : 1 });
   if (role === 'full' && count >= 6 && !(input.week?.days >= 4)) {
     // A full-body session keeps a second lower pattern and the complementary upper patterns.

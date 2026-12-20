@@ -274,6 +274,7 @@ export const useSessionStore = create<SessionState>()(
           dateISO: active.dateISO,
           routineId: active.routineId,
           routineName: active.routineName,
+          ...(active.trainingVenue?{trainingVenue:active.trainingVenue}:{}),
           ...(active.trainingGoal?{trainingGoal:active.trainingGoal}:{}),
           ...(active.trainingRole?{trainingRole:active.trainingRole}:{}),
           categoryId: active.categoryId,

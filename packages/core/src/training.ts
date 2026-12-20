@@ -4,7 +4,7 @@ export const trainingGoals=['strength','muscle','hybrid','endurance','general','
 export type TrainingGoal=typeof trainingGoals[number];
 export const trainingRoles=['full','upper','lower','push','pull','legs'] as const;
 export type TrainingRole=typeof trainingRoles[number];
-export type TrainingTags={trainingGoal?:TrainingGoal;trainingRole?:TrainingRole};
+export type TrainingTags={trainingVenue?:'home'|'gym';trainingGoal?:TrainingGoal;trainingRole?:TrainingRole};
 export type Adaptation='steady'|'consolidate'|'advance';
 
 export const goalRanges:Record<TrainingGoal,readonly [number,number]>={

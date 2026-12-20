@@ -128,7 +128,7 @@ export function createForjaServer(options = {}) {
         }
         if (method === 'DELETE') return json(response, coach.cancelLogin());
       }
-      if (['/coach/test', '/coach/reviews', '/coach/plans', '/coach/equipment'].includes(path) && method === 'POST') {
+      if (['/coach/test', '/coach/reviews', '/coach/plans', '/coach/equipment', '/coach/advice'].includes(path) && method === 'POST') {
         const payload = await body();
         if(!canManage){
           const limit=access(devices.who(request)).daily;
@@ -141,7 +141,7 @@ export function createForjaServer(options = {}) {
         }
         const controller = new AbortController();
         response.once('close', () => controller.abort());
-        const kind = path.endsWith('/equipment')?'equipment':path.endsWith('/test') ? 'test' : path.endsWith('/plans') ? 'plan' : 'review';
+        const kind = path.endsWith('/advice')?'advice':path.endsWith('/equipment')?'equipment':path.endsWith('/test') ? 'test' : path.endsWith('/plans') ? 'plan' : 'review';
         return json(response, await coach.run(kind, payload, controller.signal));
       }
       throw new ApiError(404, 'NOT_FOUND');

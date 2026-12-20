@@ -1,5 +1,16 @@
 // Display names only. Keep the original movement IDs, catalog data and training history.
 const pt:Record<string,string>={
+  'ds-0577':'Supino na máquina',
+  'ds-0576':'Supino na máquina',
+  'ds-0025':'Supino reto com barra',
+  'ds-0289':'Supino reto com halteres',
+  'supino-halter':'Supino reto com halteres',
+  'ds-0748':'Supino reto no Smith',
+  'ds-1299':'Supino inclinado na máquina',
+  'ds-1300':'Supino declinado na máquina',
+  'ds-0151':'Supino reto na polia',
+  'ds-0314':'Supino inclinado com halteres',
+  'ds-0047':'Supino inclinado com barra',
   'home-wide-pullup':'Barra fixa com pegada aberta',
   'home-chinup':'Barra fixa supinada',
   'home-hollow-rock':'Balanço abdominal em posição oca',

@@ -1,12 +1,12 @@
 Unicode true
 RequestExecutionLevel user
 Name "Forja"
-VIProductVersion "0.4.1.0"
+VIProductVersion "0.5.0.0"
 VIAddVersionKey "ProductName" "Forja"
 VIAddVersionKey "FileDescription" "Instalador do Forja"
 VIAddVersionKey "LegalCopyright" "Forja · MIT"
-VIAddVersionKey "FileVersion" "0.4.1"
-VIAddVersionKey "ProductVersion" "0.4.1"
+VIAddVersionKey "FileVersion" "0.5.0"
+VIAddVersionKey "ProductVersion" "0.5.0"
 OutFile "../../dist/desktop/Forja-Windows-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Forja"
 SetCompressor zlib
@@ -25,7 +25,7 @@ Section
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
   CreateShortcut "$SMPROGRAMS\Forja.lnk" "$INSTDIR\Forja.exe" "" "$INSTDIR\resources\app\forja.ico" 0
   WriteRegStr HKCU "${KEY}" "DisplayName" "Forja"
-  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.4.1"
+  WriteRegStr HKCU "${KEY}" "DisplayVersion" "0.5.0"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\Forja.exe"
   WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Desinstalar.exe"'

@@ -13,13 +13,14 @@ interface Props {
   reset:()=>void;
   model:string;
   destination?:string;
+  gym:boolean;
   context:string;
   inventory:string[];
   references:string[];
   weight?:string;
 }
 
-export function PlanPreferences({settings,options,catalog,en,disabled,reset,model,destination,context,inventory,references,weight}:Props){
+export function PlanPreferences({gym,settings,options,catalog,en,disabled,reset,model,destination,context,inventory,references,weight}:Props){
   const [query,setQuery]=useState('');
   const [error,setError]=useState(false);
   const [pending,setPending]=useState(false);
@@ -42,8 +43,9 @@ export function PlanPreferences({settings,options,catalog,en,disabled,reset,mode
   }
   return <div className="plan-policy">
     <details className="review-panel">
-      <summary>{en?'Pin or avoid movements':'Fixar ou evitar exercícios'} · {currentProfile().name} ({pins.length+avoid.length})</summary>
+      <summary>{en?'Pin or avoid movements':'Fixar ou evitar exercícios'} · {gym?(en?'Gym':'Academia'):(en?'Home':'Em casa')} ({pins.length+avoid.length})</summary>
       <fieldset className="review-choice" disabled={disabled||pending}>
+        <p className="hint">{en?'Profile':'Perfil'} · {currentProfile().name}</p>
         <p className="hint">{en?'Pins must appear at least once. Avoided movements leave the candidate list.':'Os fixados precisam aparecer ao menos uma vez. Os evitados ficam fora da seleção.'}</p>
         {[...pins,...avoid].map(id=><div key={id} className="review-line"><span>{pins.includes(id)?(en?'Pinned':'Fixado'):(en?'Avoid':'Evitar')} · {name(id)}</span>
           <button type="button" className="btn ghost" onClick={()=>void save({pinnedExercises:pins.filter(k=>k!==id),avoidedExercises:avoid.filter(k=>k!==id)})}>{en?'Remove':'Remover'}</button></div>)}
@@ -65,9 +67,9 @@ export function PlanPreferences({settings,options,catalog,en,disabled,reset,mode
         (en?'Training memory stays on this device.':'O resumo da memória fica no aparelho.')}</p>
       <p className="hint">{en?'Includes matching exercise IDs, names, muscles, equipment types, cycle, priorities, recovery and earlier proposals for this week. Optional fields below are saved per profile.':'Inclui IDs, nomes, músculos e tipos de resistência dos candidatos, ciclo, prioridades, recuperação e propostas desta semana. Preferências de envio são salvas por perfil.'}</p>
       <fieldset className="review-choice" disabled={disabled||pending}>
-        <label><input type="checkbox" checked={prefs.shareInventory===true} onChange={e=>void save({shareInventory:e.target.checked})}/>
+        <label><input type="checkbox" disabled={gym} checked={!gym&&prefs.shareInventory===true} onChange={e=>void save({shareInventory:e.target.checked})}/>
           {en?'Include item names, weights and quantities':'Enviar nomes, pesos e quantidades do inventário'}</label>
-        <p className="hint">{prefs.shareInventory&&inventory.length?inventory.join(' · '):(en?'Equipment filtered locally':'Filtro de equipamento local')}</p>
+        <p className="hint">{gym?(en?'Home inventory excluded at the gym':'O inventário de casa fica de fora na academia'):prefs.shareInventory&&inventory.length?inventory.join(' · '):(en?'Equipment filtered locally':'Filtro de equipamento local')}</p>
         <label><input type="checkbox" checked={prefs.shareReference!==false} onChange={e=>void save({shareReference:e.target.checked})}/>
           {en?'Include attached references and loads':'Enviar referências anexadas e suas cargas'}</label>
         {prefs.shareReference!==false&&references.length>0&&<p className="hint">{references.join(' · ')}</p>}

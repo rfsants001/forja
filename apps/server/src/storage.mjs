@@ -46,7 +46,7 @@ const routineEntry = (value) => object(value) && keyText(value.exerciseId) && in
   && ['targetSec', 'restSec', 'incrementKg', 'targetDistanceM', 'targetSpeedKmh', 'trainingMaxKg',
     'trainingMaxIncrementKg', 'supersetGroup'].every((key) => optional(value[key], finite));
 
-const validTraining = v => optional(v.trainingGoal,g=>trainingGoals.includes(g)) &&
+const validTraining = v => optional(v.trainingVenue,t=>t==='home'||t==='gym') && optional(v.trainingGoal,g=>trainingGoals.includes(g)) &&
   optional(v.trainingRole,r=>trainingRoles.includes(r)) && optional(v.trainingPhase,n=>integer(n,0,2));
 const validateByKind = {
   categories: (v, id) => matchesId(v, id) && text(v.name) && text(v.slug) && /^#[0-9a-f]{6}$/i.test(v.color)

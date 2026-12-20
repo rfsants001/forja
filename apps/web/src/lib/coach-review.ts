@@ -32,10 +32,10 @@ export interface ReviewResult {
   suggestions: Suggestion[];
 }
 
-function compatible(from: Exercise, to: Exercise, equipment: ReadonlySet<string>, pair:boolean) {
+function compatible(from: Exercise, to: Exercise, equipment: ReadonlySet<string>, pair:boolean,gym=false) {
   return from.id !== to.id && from.mode === to.mode && from.primaryMuscle === to.primaryMuscle
-    && supportsEquipment(exerciseRequirements(to), equipment)
-    && (pair || !needsDumbbellPair(to,exerciseRequirements(to)));
+    && (gym ? !to.id.startsWith('home-') : supportsEquipment(exerciseRequirements(to), equipment)
+      && (pair || !needsDumbbellPair(to,exerciseRequirements(to))));
 }
 
 function fitsPlan(routine:Routine,from:Exercise,to:Exercise,settings?:Settings){
@@ -56,13 +56,14 @@ export function weeklyReview(end: string, workouts: WorkoutLog[], routines: Rout
   for (const routine of routines.filter((item) => trainedRoutines.has(item.id))) {
     const tags=routine.trainingGoal&&routine.trainingRole?{goal:routine.trainingGoal,role:routine.trainingRole}:undefined;
     if(tags&&settings?.shareTrainingSummary){
-      const counters=sharedStats(trainingStats(workouts,settings,tags.goal,tags.role,end),settings);
+      const comparable=workouts.filter(log=>log.trainingVenue===routine.trainingVenue);
+      const counters=sharedStats(trainingStats(comparable,settings,tags.goal,tags.role,end),settings);
       if(counters)performance.set(tags.goal+'/'+tags.role,counters);
     }
     for (const [index, entry] of routine.exercises.entries()) {
       const from = byId.get(entry.exerciseId);
       if (!from || entry.progression === '531') continue;
-      for (const to of catalog.filter((item) => compatible(from, item, available,pair)&&fitsPlan(routine,from,item,settings)&&!routine.exercises.some(e=>e.exerciseId===item.id)).slice(0, 3)) {
+      for (const to of catalog.filter((item) => compatible(from, item, available,pair,routine.trainingVenue==='gym')&&fitsPlan(routine,from,item,settings)&&!routine.exercises.some(e=>e.exerciseId===item.id)).slice(0, 3)) {
         candidates.push({ ...tags,routineId: routine.id, index, fromId: from.id, toId: to.id, fromName: from.name, toName: to.name });
       }
     }
@@ -81,7 +82,7 @@ export async function applySuggestion(suggestion: Suggestion, baseline: Routine)
     const [from, to] = await db.exercises.bulkGet([suggestion.fromId, suggestion.toId]);
     const settings = await db.settings.get('app');
     const available = inventoryKeys(equipmentItems(settings).map(({ name }) => name));
-    if (!from || !to || !fitsPlan(current,from,to,settings) || !compatible(from, to, available,hasDumbbellPair(equipmentItems(settings)))||current.exercises.some(e=>e.exerciseId===to.id)) throw new SyncError('STALE_PROPOSAL');
+    if (!from || !to || !fitsPlan(current,from,to,settings) || !compatible(from, to, available,hasDumbbellPair(equipmentItems(settings)),current.trainingVenue==='gym')||current.exercises.some(e=>e.exerciseId===to.id)) throw new SyncError('STALE_PROPOSAL');
     const exercises = current.exercises.map((item, index) => index === suggestion.index
       ? { ...item, exerciseId: to.id, targetWeightKg: undefined, trainingMaxKg: undefined, trainingMaxIncrementKg: undefined }
       : item);

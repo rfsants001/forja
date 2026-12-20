@@ -19,7 +19,8 @@ const roles={
   legs:'Pernas. Comece por um dominante de joelho sempre que disponível. Priorize quadríceps, posteriores, glúteos e panturrilhas.',
 };
 export function programPrompt(input){
-  return instructions[input.goal]+' '+roles[input.week?.role??input.focus]+
+  const venue=input.venue==='gym'?'Academia. Ignore totalmente o inventário doméstico. Use só os IDs candidatos. Alterne o equipamento de cada padrão entre sessões distintas antes de repetir. Para supino reto alterne máquina, barra e halteres. Não converta cargas entre aparelhos. Respeite exercícios fixados e mantenha cada bloco igual quando ele se repetir. ':'';
+  return venue+instructions[input.goal]+' '+roles[input.week?.role??input.focus]+
     ' Quando houver performance use somente a tendência fornecida para este tipo e divisão. Em consolidate mantenha os movimentos e reduza a exigência. Em advance priorize repetições antes de alterar a carga. Omitir histórico significa que ele não está disponível. ';
 }
 

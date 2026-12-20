@@ -756,7 +756,7 @@ export function TreinoGuiado() {
         start({
           dateISO: today,
           routineId: routine.id,
-          routineName: routine.name, trainingGoal:routine.trainingGoal, trainingRole:routine.trainingRole,
+          routineName: routine.name, trainingVenue:routine.trainingVenue, trainingGoal:routine.trainingGoal, trainingRole:routine.trainingRole,
           categoryId: routine.categoryId,
           exercises,
         });

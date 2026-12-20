@@ -64,7 +64,7 @@ export async function saveCoachPlan(plan: CoachPlanResult, categoryId: string, u
       db.exercises.bulkGet(plan.exercises.map(({ exerciseId }) => exerciseId)),
     ]);
     const settings = await db.settings.get('app');
-    const items = equipmentItems(settings);
+    const items = useInventory?equipmentItems(settings):[];
     const equipment = inventoryKeys(items.map(({ name }) => name));
     const dumbbellPair = hasDumbbellPair(items);
     if (!category) throw new SyncError('STALE_PROPOSAL');
@@ -86,7 +86,7 @@ export async function saveCoachPlan(plan: CoachPlanResult, categoryId: string, u
       if (!saved) await upsertExercise(available);
     }
     return upsertRoutine({
-      name: plan.name, categoryId, note, trainingGoal:plan.trainingGoal, trainingRole:plan.trainingRole, trainingPhase:plan.week?.phase, order: ((await db.routines.orderBy('order').last())?.order ?? -1) + 1,
+      name: plan.name, categoryId, note, trainingVenue:plan.trainingVenue, trainingGoal:plan.trainingGoal, trainingRole:plan.trainingRole, trainingPhase:plan.week?.phase, order: ((await db.routines.orderBy('order').last())?.order ?? -1) + 1,
       exercises: [...plan.exercises.map(({ exerciseId, sets, reps=0, restSec, seconds },index) => {
         if(seconds)return {exerciseId,sets,restSec,targetSec:seconds,progression:'off' as const,
           ...(exerciseId==='home-side-plank'?{note:settings?.lang==='en'?'Switch sides at 15 s.':'Troque de lado aos 15 s.'}:{})};

@@ -133,3 +133,58 @@ test('review preserves type and role, verifies bounded counters and drops untrus
   await assert.rejects(coach.review({...body,candidates:[{...candidate,role:'invalid'}]}),{code:'INVALID_DATA'});
   await assert.rejects(coach.review({...body,performance:[{...summary,sessions:100}]}),{code:'INVALID_DATA'});
 });
+
+test('gym rotates machine, bar and dumbbell bench, omitting inventory even if sent by a stale client',async()=>{
+  const body=request('strength','push','gym');
+  const coach=createCoach({id:'fixture',async listModels(){return {models:['fixture'],available:true}},
+    async generate(_,system,input){
+      assert.equal(input.inventory,undefined);
+      assert.match(system,/Ignore totalmente o inventário/);
+      return {name:'Supino',exercises:[{exerciseId:'supino-reto-barra',sets:3,reps:6,restSec:180}]};
+    }});
+  const ids=[];
+  for(let i=0;i<3;i++){
+    body.week.variant=i;
+    const plan=await coach.plan({...body,inventory});
+    ids.push(plan.exercises.map(e=>body.exercises.find(x=>x.id===e.exerciseId)).find(m=>m.family==='chest-press').resistance);
+    body.week.previous.push({exercises:plan.exercises});
+  }
+  assert.deepEqual(ids,['maquina','barra reta','halter']);
+  const mixed=request('hybrid','upper','gym');
+  const first=body.week.previous[0].exercises.find(e=>body.exercises.find(m=>m.id===e.exerciseId).family==='chest-press');
+  const next=await coach.plan({...mixed,gymPrevious:[first.exerciseId]});
+  assert(next.exercises.some(e=>e.exerciseId==='supino-reto-barra'));
+  await assert.rejects(coach.plan({...mixed,gymPrevious:['invalid']}),{code:'INVALID_DATA'});
+});
+
+test('gym six-day hypertrophy keeps A/B/C stable and respects exclusions',async()=>{
+  const input=request('muscle','full','gym');
+  input.week.days=6;
+  input.rotation={weekdays:[1,2,3,4,5,6],cycleWeeks:6};
+  const coach=createCoach({id:'fixture',async listModels(){return {models:['fixture'],available:true}},
+    async generate(){return {blocks:['A','B','C'].map(block=>({block,exercises:[{exerciseId:'supino-reto-barra',reps:6}]}))}}});
+  const {plans}=await coach.plan(input);
+  const benches=plans.map(p=>p.exercises.map(e=>input.exercises.find(x=>x.id===e.exerciseId)).find(m=>m.family==='chest-press').resistance);
+  assert.deepEqual(benches,['maquina','barra reta','halter','maquina','barra reta','halter']);
+  for(const [index,day] of plans.entries()){
+    assert.deepEqual(day.exercises,plans[index%3].exercises);
+    assert(day.estimatedMinutes<=60);
+  }
+  const available=input.exercises.filter(e=>e.resistance!=='maquina');
+  const limited=await coach.plan({...input,exercises:available});
+  for(const p of limited.plans)assert(p.exercises.every(e=>available.some(m=>m.id===e.exerciseId)));
+});
+
+test('advice accepts only supported schedules and explicit context',async()=>{
+  const good={goal:'strength',trainingLevel:'advanced',minutes:60,venue:'gym',days:[1,2,3]};
+  const answer={split:'push-pull-legs',cycle:6,reason:'Alterna os padrões.'};
+  const coach=createCoach({id:'fixture',async listModels(){return {models:['fixture'],available:true}},
+    async generate(_,system,input){
+      assert.deepEqual(input,{...good,choices:['full-body','upper-lower','push-pull-legs']});
+      return {...answer,unexpected:'discard'};
+    }});
+  assert.deepEqual(await coach.advice({...good,inventory,privateNote:'omit',model:'fixture'}),answer);
+  await assert.rejects(coach.advice({...good,model:'fixture',days:[1,1]}),{code:'INVALID_DATA'});
+  answer.split='unavailable';
+  await assert.rejects(coach.advice({...good,model:'fixture'}),{code:'INVALID_PROVIDER_RESPONSE'});
+});

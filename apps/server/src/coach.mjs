@@ -1,3 +1,4 @@
+import { rotateGymSession } from './gym-rotation.mjs';
 import { trainingGoals, goalRanges } from '../../../packages/core/src/training.ts';
 import { checkedPerformance, programPrompt, prescribe, structuredGoal } from './training-program.mjs';
 import { balancedBlocks, frequentHypertrophy, fullBodyBlock } from './full-body.mjs';
@@ -154,7 +155,7 @@ function planInput(body) {
   return { goal: body.goal, focus: body.focus, minutes: body.minutes, venue: body.venue, exercises,
     ...(body.pins?.length?{pins:[...new Set(body.pins)]}:{}),
     ...(body.trainingLevel === undefined ? {} : { trainingLevel: body.trainingLevel }),
-    reference: referenceInput(body.reference), inventory: inventoryInput(body.inventory),
+    reference: referenceInput(body.reference), inventory: body.venue==='gym'?undefined:inventoryInput(body.inventory),
     week: weekInput(body.week, body.focus, exercises),
     ...(body.goal === 'weight-loss' ? cardioPlanInput(body) : {}) };
 }
@@ -332,6 +333,10 @@ export function createCoach(provider) {
 
   async function plan(body, signal) {
     const input = planInput(body);
+    if(input.venue==='gym'&&body.gymPrevious!==undefined){
+      assert(Array.isArray(body.gymPrevious)&&body.gymPrevious.length<=96&&body.gymPrevious.every(id=>input.exercises.some(e=>e.id===id)));
+      input.gymPrevious=body.gymPrevious;
+    }
     if(body.performance!==undefined)input.performance=checkedPerformance(body.performance,input.goal,input.week?.role??input.focus);
     if(body.emphasis){
       const {frequency,requested,volume}=body.emphasis;
@@ -357,7 +362,7 @@ export function createCoach(provider) {
       programPrompt(input)+'Siga a abordagem da posição ACSM 2026 para progressão, especificidade, volume e ordem dos exercícios. ' +
       'Preserve movimentos adequados do treino de referência para permitir comparação. Distingua séries feitas de metas prescritas. ' +
       'Planeje em função do tempo disponível. Em casa respeite quantidade, peso por peça e espaço de montagem, sem presumir pares ou acessórios. ' +
-      'Na academia agrupe estações compatíveis e prefira alternativas do catálogo quando houver restrição de inventário. ' +
+
       'Em corpo inteiro distribua empurrar, puxar e membros inferiores. Alterne ênfase de joelho e quadril entre variantes. ' +
       'Respeite os IDs fixados em pins nos movimentos compatíveis. Se houver emphasis, considere as séries diretas e indiretas acumuladas em volume. No modo smart ajuste séries e esforço ao nível de recuperação, sem intensificar grupos já exigidos. Preserve a divisão base. O app complementa os grupos solicitados em requested após a sessão. ' +
       'Considere as sessões anteriores do bloco e a recuperação antes de variar volume. Evite repetir isoladores pesados em dias consecutivos. ' +
@@ -486,6 +491,7 @@ export function createCoach(provider) {
     if (exerciseCount) exercises = completeLevel(exercises, input.exercises, exerciseCount, baseline);
     const programmed = programWeek(exercises, input, baseline);
     exercises = programmed.exercises;
+    rotateGymSession(exercises,input);
     // Prefer a user's fixed variation only within the same muscle and family.
     // This runs before the time budget and previous prescriptions are checked.
     for(const id of input.pins??[]){
@@ -535,5 +541,28 @@ export function createCoach(provider) {
     assert(Number.isInteger(result?.index)&&result.index>=-1&&result.index<choices.length,'INVALID_PROVIDER_RESPONSE',502);
     return {index:result.index};
   }
-  return { providers, review, plan, test, equipment };
+  async function advice(body,signal){
+    // The setup step never sends exercise history, text fields, or home inventory.
+    const {goal,venue,trainingLevel,minutes,days}=body;
+    assert(goals.has(goal)&&['gym','home'].includes(venue)&&Object.hasOwn(levelCounts,trainingLevel)
+      &&integer(minutes,15,90)&&Array.isArray(days)&&days.length>=1&&days.length<=7
+      &&new Set(days).size===days.length&&days.every(d=>integer(d,0,6)));
+    const choices=['full-body'];
+    if(days.length>=2)choices.push('upper-lower');
+    if(days.length>=3)choices.push('push-pull-legs');
+    if(days.length>=5)choices.push('ppl-upper-lower');
+    const cycles=[4,5,6,7,8,10,12];
+    const schema={type:'object',additionalProperties:false,required:['split','cycle','reason'],properties:{
+      split:{type:'string',enum:choices},cycle:{type:'integer',enum:cycles},reason:{type:'string'}
+    }};
+    const reply=await generate(body.model,
+      'Responda em '+language(body)+'. Escolha uma divisão e a duração de um ciclo em semanas. '+
+      'Dias de domingo (0) a sábado (6). Considere dias consecutivos, distribuição dos padrões, tempo, nível e objetivo. '+
+      'Em academia alterne máquina, barra e halteres no mesmo padrão. Em casa a seleção final será limitada ao inventário. '+
+      'Justifique em duas frases curtas, sem prescrever exercícios ou cargas e sem supor histórico ou equipamentos.',
+      {goal,venue,trainingLevel,minutes,days,choices},schema,signal);
+    assert(choices.includes(reply?.split)&&cycles.includes(reply.cycle)&&text(reply.reason,600),'INVALID_PROVIDER_RESPONSE',502);
+    return {split:reply.split,cycle:reply.cycle,reason:reply.reason};
+  }
+  return { providers, review, plan, test, equipment, advice };
 }

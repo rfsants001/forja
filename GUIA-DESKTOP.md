@@ -1,10 +1,38 @@
-# Forja 0.4.1 · Windows x64
+# Forja 0.5.0 · Windows x64
 
 ## Desktop
 
 Execute Forja-Windows-x64.exe e abra Forja pelo menu Iniciar. O instalador é por usuário e ainda não é assinado.
 
 O desktop usa a porta local 35577 e grava em um perfil próprio. O navegador e o aplicativo têm bancos separados. Para levar o histórico ao desktop, use o backup no Perfil ou o pareamento com a instalação self-hosted. Preserve uma cópia do backup antes da importação.
+
+## Assistente em etapas na 0.5.0
+
+Abra **Treinos → Criar com IA → Criar plano**. Na primeira etapa escolha **Em casa** ou **Academia**, mesmo se o perfil sugerir outro local. O local selecionado vale para a nova rotina. O perfil ativo e a agenda anterior permanecem disponíveis.
+
+1. Escolha o local e o nível. O piloto automático é opcional.
+2. Selecione o objetivo.
+3. Marque os dias e a duração. Sem dias marcados, a proposta é de uma sessão avulsa.
+4. Defina a divisão. Use a mesma em todos os dias, escolha uma sequência ou personalize cada dia. Em **Corpo inteiro** basta marcar os dias.
+5. Ajuste prioridades, cardio, referências e restrições. Use **Fixar ou evitar exercícios** para retirar movimentos indisponíveis.
+6. Confira progressão, recuperação e duração do ciclo. A prévia indica quando há ajuste automático de volume.
+7. Revise a semana e o destino dos dados. Gere a proposta, confira as variações e só então salve.
+
+O piloto automático faz uma consulta para escolher divisão e duração do ciclo depois da etapa 3. A consulta usa local, nível, objetivo, dias e tempo, com o provedor e modelo selecionados. No modo guiado, **Sugerir divisão com IA** faz essa consulta sob demanda. Você pode alterar as escolhas. A geração dos exercícios faz consultas adicionais.
+
+**Em casa**, o assistente seleciona exercícios compatíveis com o inventário e peso corporal. **Na academia**, o inventário doméstico fica fora da seleção, do envio ao modelo e da montagem de cargas. O catálogo geral é uma suposição sobre o que há na academia. Confirme as opções antes de salvar. Na prévia avulsa, use **Trocar variação** quando houver outra opção. Na semanal, escolha o dia ou bloco da troca.
+
+O exemplo abaixo usa três blocos de corpo inteiro quando as três variações estão disponíveis.
+
+| Bloco | Dias | Variação de supino |
+| --- | --- | --- |
+| A | Segunda e quinta | Máquina |
+| B | Terça e sexta | Reto com barra |
+| C | Quarta e sábado | Reto com halteres |
+
+O Forja alterna implementos entre blocos e conserva as variações no retorno do bloco. O histórico de carga segue o identificador do exercício. Restrições, exercícios fixados, tempo e divisão podem mudar a sequência.
+
+O rascunho local guarda escolhas por perfil até salvar o treino ou iniciar outro rascunho. Referências anexadas e respostas da IA precisam ser recuperadas separadamente após recarregar. **Formulário completo, modelos e importação** continua disponível.
 
 ## Tipos de treino na 0.4.1
 

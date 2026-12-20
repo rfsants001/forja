@@ -185,11 +185,11 @@ export async function importPlan(json: string, replaceDays = false): Promise<Pla
       const existing = await db.routines.get(routine.id);
       if (existing === undefined) {
         await upsertRoutine(routine);
-      } else if (existing.trainingGoal!==routine.trainingGoal||existing.trainingRole!==routine.trainingRole||existing.trainingPhase!==routine.trainingPhase
+      } else if (existing.trainingVenue!==routine.trainingVenue||existing.trainingGoal!==routine.trainingGoal||existing.trainingRole!==routine.trainingRole||existing.trainingPhase!==routine.trainingPhase
         || existing.name !== routine.name || existing.categoryId !== routine.categoryId
         || existing.note !== routine.note || JSON.stringify(existing.exercises) !== JSON.stringify(routine.exercises)) {
         const copies = await db.routines.where('categoryId').equals(routine.categoryId).toArray();
-        const copy = copies.find((item) => item.trainingGoal===routine.trainingGoal&&item.trainingRole===routine.trainingRole
+        const copy = copies.find((item) => item.trainingVenue===routine.trainingVenue&&item.trainingGoal===routine.trainingGoal&&item.trainingRole===routine.trainingRole
           && item.trainingPhase===routine.trainingPhase&&item.name === routine.name && item.note === routine.note
           && JSON.stringify(item.exercises) === JSON.stringify(routine.exercises))
           ?? await upsertRoutine({ ...routine, id: undefined });

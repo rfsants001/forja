@@ -13,19 +13,20 @@ export const matchesPlanRole = (exercise: Exercise, role: PlanDayRole) => allows
 const lower = new Set<MuscleGroup>(['quads', 'hamstrings', 'glutes', 'calves']);
 const upper = new Set<MuscleGroup>(['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms', 'traps', 'lats']);
 
-export function eligiblePlanExercises(catalog: readonly Exercise[], equipment: readonly EquipmentItem[], focus: PlanFocus, useInventory: boolean, venue: PlanVenue, level?: string) {
+export function eligiblePlanExercises(catalog: readonly Exercise[], equipment: readonly EquipmentItem[], focus: PlanFocus, _useInventory: boolean, venue: PlanVenue, level?: string) {
   const available = inventoryKeys(equipment.map(({ name }) => name));
   const dumbbellPair = hasDumbbellPair(equipment);
   const list = venue === 'home' ? new Map([...homeMovements, ...catalog.map((exercise) => [exercise.id, exercise] as const)]) : catalog;
   const eligible = [...list.values()].filter((exercise) => {
+    if(venue==='gym'&&homeMovements.has(exercise.id))return false;
     const muscle = exercise.primaryMuscle;
     if (exercise.mode !== 'reps' || muscle === 'other' || muscle === 'cardio') return false;
     if (!isCoachWorkingExercise(exercise, level)) return false;
     if (focus === 'lower' && !lower.has(muscle)) return false;
     if (focus === 'upper' && !upper.has(muscle)) return false;
-    if (!useInventory) return true;
+    if (venue==='gym') return true;
     const requirements = exerciseRequirements(exercise);
-    return (venue !== 'home' || canPlanAtHome(exercise, requirements, available)) && supportsEquipment(requirements, available)
+    return canPlanAtHome(exercise, requirements, available) && supportsEquipment(requirements, available)
       && (dumbbellPair || !needsDumbbellPair(exercise, requirements));
   });
   if (venue !== 'home' || !level || level === 'beginner') return eligible;
@@ -69,6 +70,13 @@ export function planCandidates(eligible: readonly Exercise[], equipment: string[
     identities.add(key);
     return true;
   }
+  // Reserve standard presses before the catalog caps. Deduplication merges aliases.
+  if(!preferHome){
+    for(const id of ['ds-0577','ds-0576','supino-reto-barra','ds-0025','supino-halter','ds-0289']){
+      const item=eligible.find(e=>e.id===id);
+      if(item)add(item);
+    }
+  }
   for (const key of new Set(equipment.map(equipmentKey))) {
     const item = sorted.find((exercise) => exerciseRequirements(exercise).includes(key));
     if (item) add(item);
@@ -79,6 +87,14 @@ export function planCandidates(eligible: readonly Exercise[], equipment: string[
     if (!family || groups.has(family)) continue;
     add(exercise);
     groups.add(family);
+  }
+  if(!preferHome){
+    for(const family of ['row','overhead-press','vertical-pull','squat','triceps-extension','biceps-curl']){
+      for(const tool of ['maquina','barra reta','halter','polia']){
+        const ex=sorted.find(e=>movementFamily(e)===family&&resistance(e)===tool);
+        if(ex&&picked.size<52)add(ex);
+      }
+    }
   }
   const counts = new Map<MuscleGroup, number>();
   for (const exercise of sorted) {
@@ -92,4 +108,3 @@ export function planCandidates(eligible: readonly Exercise[], equipment: string[
     resistance: resistance(exercise),
   }));
 }
-
