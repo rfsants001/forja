@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {chromium} from 'playwright';
@@ -158,6 +158,46 @@ try{
   await bar.waitFor({state:'attached'});
   await swap.selectOption('supino-reto-barra');
   await page.locator('.coach-proposal li strong').filter({hasText:/Supino Reto com Barra/i}).first().waitFor();
+  // Exercise the actual download and import UI, including conflicts and malformed cycles.
+  await page.goto(origin+'/perfil#profile-plan');
+  const download=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Exportar plano',exact:true}).click();
+  const file=await download;
+  const plan=JSON.parse(await readFile(await file.path(),'utf8'));
+  assert.equal(plan.cycle.cycleWeeks,6);
+  assert.deepEqual(new Set(plan.cycle.cycleRoutineIds),new Set(saved.map(r=>r.id)));
+  assert(!plan.settings && !plan.equipmentInventory);
+  assert(plan.routines.every(r=>r.categoryId==='gym'));
+  const client=await browser.newContext({extraHTTPHeaders:{'X-Forja-Desktop':'test-only'}});
+  const target=await client.newPage();
+  await open(target,'/perfil#profile-plan');
+  const section=target.locator('section[aria-labelledby=profile-plan]');
+  const load=async data=>section.locator('input[type=file]').setInputFiles({
+    name:'plan.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data)),
+  });
+  const settings=async()=>(await rows(target,'settings')).find(item=>item.id==='app');
+  await load({...plan,cycle:{...plan.cycle,cycleRoutineIds:['unknown']}});
+  await section.locator('p[style*="--danger"]').waitFor();
+  assert.equal((await rows(target,'routines')).length,0);
+  await load(plan);
+  await until(async()=> (await settings()).cycleWeeks===6,'cycle import failed');
+  assert.equal((await settings()).cycleStart,plan.cycle.cycleStart);
+  assert.deepEqual((await settings()).cycleRoutineIds,plan.cycle.cycleRoutineIds);
+  const conflict=structuredClone(plan);
+  conflict.cycle.cycleWeeks=4;
+  conflict.routines[0].name+=' (copy)';
+  await load(conflict);
+  await waitRows(target,'routines',4);
+  assert.equal((await settings()).cycleWeeks,6);
+  await section.locator('.starter-replace input').check();
+  await load(conflict);
+  await until(async()=> (await settings()).cycleWeeks===4,'replacement failed');
+  const linked=(await settings()).cycleRoutineIds;
+  assert(!linked.includes(plan.routines[0].id));
+  assert.deepEqual(new Set((await rows(target,'weekPlan')).map(d=>d.routineId).filter(Boolean)),new Set(linked));
+  assert.equal((await rows(target,'routines')).length,4);
+  await client.close();
+  console.log('Verified cycle export, invalid ID rejection, protected days and replacement with remapped IDs');
   assert.deepEqual(errors,[]);
   console.log('Seven steps, six days, AI split, gym inventory isolation, save, rotation and draft recovery OK');
 }catch(e){

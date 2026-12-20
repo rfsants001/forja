@@ -1,10 +1,18 @@
-# Forja 0.5.0 · Windows x64
+# Forja 0.5.1 · Windows x64
 
 ## Desktop
 
 Execute Forja-Windows-x64.exe e abra Forja pelo menu Iniciar. O instalador é por usuário e ainda não é assinado.
 
 O desktop usa a porta local 35577 e grava em um perfil próprio. O navegador e o aplicativo têm bancos separados. Para levar o histórico ao desktop, use o backup no Perfil ou o pareamento com a instalação self-hosted. Preserve uma cópia do backup antes da importação.
+
+## Progressão e ciclos na 0.5.1
+
+- A montagem e as verificações de volume, equipamento e variações são comuns a todos os provedores de IA. O assistente sugere **Musculação** por padrão e mantém a escolha manual de categoria.
+- Nos halteres montáveis, registre o peso por halter. Séries completas com a mesma carga permitem avançar nas repetições mesmo se a primeira sessão não tinha meta em kg. Informe o peso vazio de cada barra em **Equipamentos** para o Forja calcular as montagens. Sem essa informação, confirme a carga à mão.
+- Nas barras fixas e paralelas assistidas por máquina do catálogo, registre os quilos de **assistência**. Na progressão dupla, o Forja reduz a assistência ao concluir a faixa com folga e aumenta na recuperação. O contrapeso não entra nos recordes de carga nem na estimativa de 1RM.
+- O agachamento sumô usa o mesmo grupo principal nos dois locais. O assistente diferencia flexão e extensão de punho e evita contar nomes duplicados como variações.
+- **Perfil → Compartilhar plano** inclui a data inicial, a duração e as rotinas selecionadas do ciclo. A importação preserva um ciclo existente por padrão. Ao substituir dias, o ciclo do arquivo também é aplicado se estiver presente. Arquivos antigos continuam compatíveis.
 
 ## Assistente em etapas na 0.5.0
 

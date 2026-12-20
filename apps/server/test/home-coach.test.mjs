@@ -454,3 +454,71 @@ test('weekly model can place glutes on A and move calves to B while preserving f
   assert(plans[1].week.fromModel.includes('home-standing-calf'));
   assert(plans[2].week.fromModel.includes('home-standing-calf'));
 });
+
+test('manual loads keep reps, counterweights invert progression and recovery', () => {
+  const set = {done:true,reps:9,weightKg:10,effort:{rir:4}};
+  const run = (id,homeLoad,recovery=false,sets=[set,set]) => guidedLoad({
+    config:{sets:2,homeLoad},exercise:homeMovements.get(id)??{id},inventory,
+    prescription:{weightKg:12.5,reps:7,reason:{key:'doubleWeight'}},
+    min:7,max:9,routineId:'A',phase:0,recovery,
+    logs:[{routineId:'A',dateISO:'2026-12-18',entries:[{exerciseId:id,sets,target:{sets:2}}]}],
+  });
+  assert.equal(run('ds-0015',false).weightKg,7.5);
+  assert.equal(run('ds-0015',false,true).weightKg,12.5);
+  assert.equal(run('ds-0015',false,false,[set,{...set,effort:{rir:0}}]).weightKg,10);
+  const unconfirmed=run('home-supine-floor-press',true);
+  assert.equal(unconfirmed.weightKg,undefined);
+  assert.equal(unconfirmed.reps,9);
+});
+
+test('all providers share the same catalog, volume, wrist rotation and venue rules', async () => {
+  const {coachName,hasCoachLabel}=await import('../../web/src/lib/coach-names.ts');
+  const {catalogMuscles}=await import('../../web/src/lib/catalog-muscles.ts');
+  const {movementIdentity}=await import('../../../packages/core/src/coach-movements.ts');
+  const byId=id=>dataset.find(ex=>ex.id===id);
+  assert.equal(movementIdentity(byId('ds-0079')),movementIdentity(byId('ds-0082')));
+  for(const id of ['ds-0079','ds-0082','ds-0088','ds-0607'])assert.deepEqual(catalogMuscles(byId(id)).secondaryMuscles,[]);
+  assert.deepEqual(catalogMuscles(byId('ds-0178')).secondaryMuscles,['traps']);
+  const custom={...byId('ds-0088'),custom:true};
+  assert.equal(catalogMuscles(custom),custom);
+  assert.equal(catalogMuscles({...custom,id:'agachamento-summo',custom:false,primaryMuscle:'glutes'}).primaryMuscle,'quads');
+  for(const venue of ['home','gym']){
+    const body=weeklyFixture(venue);
+    body.emphasis.requested=allArms;
+    body.exercises=body.exercises.filter(e=>venue==='home'||!e.id.startsWith('home-'));
+    const byID=new Map(body.exercises.map(e=>[e.id,e]));
+    const wrist=body.exercises.find(e=>e.family==='wrist-extension');
+    for(const id of ['ollama','compatible','claude-code','codex-cli','other']){
+      const coach=createCoach({id,async listModels(){return {available:true,models:['fixture']}},
+        async generate(){
+          return {blocks:['A','B','C'].map(block=>({block,exercises:[
+            {exerciseId:'invented-id',reps:50},{exerciseId:'home-supine-floor-press',reps:7},{exerciseId:wrist.id,reps:12},{exerciseId:wrist.id,reps:12},
+          ]}))};
+        }});
+      const {plans}=await coach.plan(body);
+      const weekly={};
+      const wristChoices=[];
+      for(const [i,p] of plans.entries()){
+        const day={};
+        assert.deepEqual(p.exercises,plans[i%3].exercises);
+        for(const {exerciseId,sets} of p.exercises){
+          const ex=byID.get(exerciseId);
+          assert(ex && hasCoachLabel(ex),exerciseId);
+          if(ex.id.startsWith('ds-'))assert.notEqual(coachName(ex,false),ex.name);
+          const muscle=ex.muscle==='lats'?'back':ex.muscle;
+          day[muscle]=(day[muscle]??0)+sets;
+          weekly[muscle]=(weekly[muscle]??0)+sets;
+          if(muscle==='forearms')wristChoices.push(ex);
+        }
+        for(const m of allArms)assert.equal(day[m],2);
+      }
+      for(const m of ['quads','chest','back',...allArms])assert.equal(weekly[m],12,id+' '+m);
+      assert.notEqual(wristChoices[0].family,wristChoices[1].family);
+      if(venue==='gym')assert.equal(new Set(wristChoices.map(movementIdentity)).size,3);
+      else {
+        const presses=plans.slice(0,3).map(p=>p.exercises.find(e=>byID.get(e.exerciseId).family==='chest-press').exerciseId);
+        assert.deepEqual(presses,['home-supine-floor-press','home-neutral-floor-press','home-single-arm-floor-press']);
+      }
+    }
+  }
+});

@@ -53,6 +53,14 @@ Use **Hoje → Criar perfil** ou **Perfil → Perfis de treino**. O perfil inici
 - Se um treino estiver aberto em outro perfil, use **Retomar treino**. Ao importar um backup, confira a origem, o destino e as chaves que serão sobrescritas. Arquivos antigos sem identificação exigem confirmação. Os identificadores ajudam a conferir a origem, mas não comprovam autenticidade.
 - Para distribuir uma compilação assinada, use o SignTool com um certificado de assinatura de código válido. Execute `scripts/sign-windows.ps1 -Stage App -Thumbprint <identificador>` no Windows sobre o pacote gerado, gere o instalador com `node scripts/windows-installer.mjs` e execute o mesmo script com `-Stage Installer`. A distribuição local sem certificado fica sem assinatura.
 
+## Progressão e ciclos na 0.5.1
+
+- A montagem e as verificações de volume, equipamento e variações são comuns a todos os provedores de IA. O assistente sugere **Musculação** por padrão e mantém a escolha manual de categoria.
+- Nos halteres montáveis, registre o peso por halter. Séries completas com a mesma carga permitem avançar nas repetições mesmo se a primeira sessão não tinha meta em kg. Informe o peso vazio de cada barra em **Equipamentos** para o Forja calcular as montagens. Sem essa informação, confirme a carga à mão.
+- Nas barras fixas e paralelas assistidas por máquina do catálogo, registre os quilos de **assistência**. Na progressão dupla, o Forja reduz a assistência ao concluir a faixa com folga e aumenta na recuperação. O contrapeso não entra nos recordes de carga nem na estimativa de 1RM.
+- O agachamento sumô usa o mesmo grupo principal nos dois locais. O assistente diferencia flexão e extensão de punho e evita contar nomes duplicados como variações.
+- **Perfil → Compartilhar plano** inclui a data inicial, a duração e as rotinas selecionadas do ciclo. A importação preserva um ciclo existente por padrão. Ao substituir dias, o ciclo do arquivo também é aplicado se estiver presente. Arquivos antigos continuam compatíveis.
+
 ## Assistente em etapas na 0.5.0
 
 Abra **Treinos → Criar com IA → Criar plano**. Na primeira etapa escolha **Em casa** ou **Academia**, mesmo se o perfil sugerir outro local. O local selecionado vale para a nova rotina. O perfil ativo e a agenda anterior permanecem disponíveis.

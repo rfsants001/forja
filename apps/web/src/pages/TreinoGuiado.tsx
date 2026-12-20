@@ -38,6 +38,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Check, ChevronLeft, ChevronRight, X, Timer, Zap, Play, Square, Trophy, Plus, Trash2, ExternalLink } from 'lucide-react';
 
 import {
+  isCounterweight,
   effectiveRoutine,
   toISO,
   detectPRs,
@@ -951,6 +952,7 @@ export function TreinoGuiado() {
 
   const exData = exercisesMap?.get(currentEx.exerciseId);
   const currentConfig=routinesMap?.get(active.routineId??'')?.exercises[active.currentIndex];
+  const assisted = isCounterweight(currentEx.exerciseId);
   const homeMode = currentConfig?.exerciseId===currentEx.exerciseId&&currentConfig?.homeLoad;
   const weights = exData&&homeMode?availableLoads(exData,equipmentItems(settings)):[];
   const chosenWeight=currentEx.sets.find(s=>!s.done)?.weightKg??currentEx.sets[0]?.weightKg;
@@ -1065,6 +1067,9 @@ export function TreinoGuiado() {
           </div>
 
           {currentEx.target.recovery&&<p className="dose-total">{settings?.lang==='en'?'Recovery week · reduced sets':'Semana de recuperação · séries reduzidas'}</p>}
+          {assisted && <p className="dose-total">{settings?.lang==='en'
+            ? 'Record the assistance on the machine. Less assistance means more effort.'
+            : 'Registre o contrapeso da máquina. Menos assistência exige mais esforço.'}</p>}
           {currentEx.note && <p className="hint">{currentEx.note}</p>}
           {currentConfig?.progression==='double'&&currentConfig.targetReps&&<p className="hint">
             {settings?.lang==='en'?'Range':'Faixa'} · {currentConfig.targetReps} {settings?.lang==='en'?'reps per set':'reps por série'}
@@ -1139,7 +1144,7 @@ export function TreinoGuiado() {
           <div className="tg-col-labels">
             <span />
             <span className="tg-col-label">{isTimedMode ? t("ui.seconds") : t("mode.reps")}</span>
-            <span className="tg-col-label">{isCardio ? t("re.distance") : isTime ? '' : `Carga (${unit})`}</span>
+            <span className="tg-col-label">{isCardio ? t("re.distance") : isTime ? '' : `${assisted ? (settings?.lang==='en'?'Assistance':'Assistência') : (settings?.lang==='en'?'Weight':'Carga')} (${unit})`}</span>
             <span className="tg-col-label"><span className="sr-only">{t("ui.finishSet")}</span></span>
           </div>
 
@@ -1182,7 +1187,7 @@ export function TreinoGuiado() {
             {chosenWeight!==undefined&&!setup&&<p role="status">{settings?.lang==='en'?'Weight not confirmed in inventory':'Carga não confirmada no inventário'}</p>}
             {exData&&<LoadChoices exercise={exData} inventory={equipmentItems(settings)} en={settings?.lang==='en'}/>}
           </div>}
-          {!isTimedMode && !homeMode && (
+          {!isTimedMode && !homeMode && !assisted && (
             <PlateCalc
               weightKg={currentEx.sets[0]?.weightKg}
               unit={unit}

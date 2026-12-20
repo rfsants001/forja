@@ -1,4 +1,4 @@
-import { nextPrescription, parseRepsRange, type Exercise, type Routine, type RoutineExercise, type Settings, type WorkoutLog } from '@forja/core';
+import { isCounterweight, nextPrescription, parseRepsRange, type Exercise, type Routine, type RoutineExercise, type Settings, type WorkoutLog } from '@forja/core';
 import { coachName } from './coach-names';
 import { guidedLoad } from './home-load';
 import { effortNote, type CycleStage } from './training-cycle';
@@ -20,7 +20,7 @@ export function buildActiveExercise(config: RoutineExercise, exercise: Exercise,
   const recovery=adaptive&&(stage==='recovery'||stage==='early');
   const calibration=adaptive&&stage==='base';
   let prescription = nextPrescription({ workouts, config, routineId });
-  if((config.homeLoad||adaptive)&&config.progression==='double'&&config.targetReps){
+  if((config.homeLoad||adaptive||isCounterweight(exercise.id))&&config.progression==='double'&&config.targetReps){
     const {min,max}=parseRepsRange(config.targetReps);
     prescription=guidedLoad({config,exercise,logs:workouts,routineId,inventory:config.homeLoad?equipmentItems(settings):[],min,max,
       prescription,en:settings.lang==='en',phase,recovery,calibration,strained});
@@ -34,7 +34,7 @@ export function buildActiveExercise(config: RoutineExercise, exercise: Exercise,
   const sec = isReps ? undefined : prescription.sec ?? config.targetSec;
   const distanceM = exercise.mode === 'cardio' ? config.targetDistanceM : undefined;
   const speedKmh = exercise.mode === 'cardio' ? config.targetSpeedKmh : undefined;
-  const weightKg = isReps && mainSets === undefined ? (recovery ? prescription.weightKg : config.targetWeightKg ?? prescription.weightKg) : undefined;
+  const weightKg = isReps && mainSets === undefined ? (recovery || isCounterweight(exercise.id) ? prescription.weightKg : config.targetWeightKg ?? prescription.weightKg) : undefined;
   const count = recovery?1:mainSets?.length ?? config.sets;
   return {
     exerciseId: exercise.id,
@@ -42,7 +42,7 @@ export function buildActiveExercise(config: RoutineExercise, exercise: Exercise,
     mode: exercise.mode,
     restSec: config.restSec,
     targetSecMax: config.targetSecMax,
-    note: (recovery||calibration)&&isReps?effortNote(phase,recovery,settings.lang==='en',calibration):config.note,
+    note: (recovery||calibration||(adaptive&&!config.note))&&isReps?effortNote(phase,recovery,settings.lang==='en',calibration):config.note,
     supersetGroup: config.supersetGroup,
     prescription,
     target: {

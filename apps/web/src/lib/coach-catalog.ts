@@ -1,3 +1,5 @@
+import { hasCoachLabel } from './coach-names.ts';
+import { catalogMuscles } from './catalog-muscles.ts';
 import type { EquipmentItem, Exercise, MuscleGroup } from '@forja/core';
 import { allowsCoachRole, movementIdentity } from '../../../../packages/core/src/coach-movements.ts';
 import { isCoachWorkingExercise } from '../../../../packages/core/src/coach-exercises.ts';
@@ -17,8 +19,10 @@ export function eligiblePlanExercises(catalog: readonly Exercise[], equipment: r
   const available = inventoryKeys(equipment.map(({ name }) => name));
   const dumbbellPair = hasDumbbellPair(equipment);
   const list = venue === 'home' ? new Map([...homeMovements, ...catalog.map((exercise) => [exercise.id, exercise] as const)]) : catalog;
-  const eligible = [...list.values()].filter((exercise) => {
+  const eligible = [...list.values()].map(catalogMuscles).filter((exercise) => {
     if(venue==='gym'&&homeMovements.has(exercise.id))return false;
+    // Partner-assisted drills cannot be inferred from a gym membership.
+    if (!exercise.custom && ['ds-0012','ds-0014','ds-0018'].includes(exercise.id)) return false;
     const muscle = exercise.primaryMuscle;
     if (exercise.mode !== 'reps' || muscle === 'other' || muscle === 'cardio') return false;
     if (!isCoachWorkingExercise(exercise, level)) return false;
@@ -60,7 +64,7 @@ export function planCandidates(eligible: readonly Exercise[], equipment: string[
     // At home, loaded variants of registered equipment lead; vetted unloaded drills come next.
     + (preferHome ? (resistance(exercise) !== 'peso corporal' ? 3 : homeMovements.has(exercise.id) ? 1 : 0) : 0)
     + 2 * Number(Boolean(movementFamily(exercise))) + Number(exercise.demo.kind === 'asset');
-  const sorted = [...eligible].sort((a, b) => rank(b) - rank(a));
+  const sorted = eligible.filter(hasCoachLabel).sort((a, b) => rank(b) - rank(a));
   const picked = new Map<string, Exercise>(eligible.filter(({ id }) => retainIds.has(id)).map((exercise) => [exercise.id, exercise]));
   const identities = new Set([...picked.values()].map(exercise => movementIdentity({ ...exercise, family: movementFamily(exercise), resistance: resistance(exercise) })));
   function add(exercise: Exercise) {
@@ -80,6 +84,14 @@ export function planCandidates(eligible: readonly Exercise[], equipment: string[
   for (const key of new Set(equipment.map(equipmentKey))) {
     const item = sorted.find((exercise) => exerciseRequirements(exercise).includes(key));
     if (item) add(item);
+  }
+  // Keep both wrist directions in the limited candidate set, including an
+  // actual change of implement for a third gym day.
+  if (!preferHome) {
+    for (const id of ['ds-0126', 'ds-0082', 'ds-0247', 'ds-0210', 'ds-0401', 'ds-0385']) {
+      const exercise = eligible.find(item => item.id === id);
+      if (exercise && picked.size < 50) add(exercise);
+    }
   }
   const groups = new Set<string>();
   for (const exercise of sorted) {

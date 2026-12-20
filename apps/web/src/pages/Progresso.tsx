@@ -1,3 +1,4 @@
+import { coachName } from '../lib/coach-names';
 import { LoadTrend } from '../components/LoadTrend';
 import { useT } from '../lib/i18n';
 // Tela de Insights / Progresso — Fase 3.
@@ -883,7 +884,7 @@ export function Progresso() {
 
   // ---- dados reativos ----
   const workouts = useLiveQuery(() => db.workouts.toArray(), []);
-  const exercises = useLiveQuery(() => db.exercises.toArray(), []);
+  const exercises = useLiveQuery(() => db.exercises.toArray().then(rows=>rows.map(ex=>({...ex,name:coachName(ex,document.documentElement.lang==='en')}))), [document.documentElement.lang]);
   // Settings para figura do mapa muscular
   const settings = useLiveQuery(() => db.settings.get('app'), []);
 

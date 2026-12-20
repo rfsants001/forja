@@ -1,3 +1,4 @@
+import { coachName } from '../lib/coach-names';
 import { useT } from '../lib/i18n';
 import '../styles/setup.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -119,7 +120,7 @@ export function Exercicios() {
     const all = exercises ?? [];
     const q = normalizeExName(query);
     const matching = all.filter((ex) => {
-      if (q.length > 0 && !normalizeExName(ex.name).includes(q)) return false;
+      if (q.length > 0 && !normalizeExName(ex.name).includes(q) && !normalizeExName(coachName(ex,settings?.lang==='en')).includes(q)) return false;
       if (muscleFilter !== null && ex.primaryMuscle !== muscleFilter
         && !(includeSecondary && ex.secondaryMuscles.includes(muscleFilter))) return false;
       if (onlyIllustrated && !hasExerciseMedia(ex.id, ex.demo)) return false;
@@ -348,7 +349,7 @@ export function Exercicios() {
                   {/* G1: miniatura da demo */}
                   <Media exerciseId={ex.id} demo={ex.demo} name={ex.name} size="sm" staticOnly />
                   <div className="ex-info">
-                    <div className="ex-name">{ex.name}</div>
+                    <div className="ex-name">{coachName(ex,settings?.lang==='en')}</div>
                     <div className="ex-meta">
                       {t(`muscle.${ex.primaryMuscle}`)}
                       {ex.equipment.length > 0 && ` · ${ex.equipment.join(', ')}`}
@@ -393,7 +394,7 @@ export function Exercicios() {
             <header className="exercise-detail-heading">
               <div>
                 <p className="hint">{t(`mode.${detailEx.mode}`)}</p>
-                <h2 id="exercise-detail-title">{detailEx.name}</h2>
+                <h2 id="exercise-detail-title">{coachName(detailEx,settings?.lang==='en')}</h2>
               </div>
               <button type="button" className="btn ghost" aria-label={t("ui.closeDetails")}
                 onClick={() => detailDialog.current?.close()}><X size={18} aria-hidden="true" /></button>

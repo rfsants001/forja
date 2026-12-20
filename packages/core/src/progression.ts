@@ -1,3 +1,4 @@
+import { isCounterweight } from './coach-movements.js';
 // Motor de progressão de carga. Puro e determinístico: dado o histórico + config,
 // devolve sempre a mesma prescrição. Nenhum contador é guardado — tudo derivado do log.
 //
@@ -117,7 +118,9 @@ export function nextPrescription({
   routineId,
   stallThresholdOverride,
 }: NextPrescriptionArgs): Prescription {
-  const policy: ProgressionPolicy = config.progression ?? 'off';
+  // Percentage and linear loading do not translate to an assistance stack.
+  const assisted = isCounterweight(config.exerciseId);
+  const policy: ProgressionPolicy = assisted && config.progression !== 'double' ? 'off' : config.progression ?? 'off';
   const incrementKg = config.incrementKg ?? 2.5;
 
   const trainingWorkouts = workouts.map((workout) => ({
@@ -146,7 +149,18 @@ export function nextPrescription({
       entry.target.policy === undefined || entry.target.policy === policy,
     ),
   }));
-  const lastEntry = lastEntryFor(policyWorkouts, config.exerciseId);
+  let lastEntry = lastEntryFor(policyWorkouts, config.exerciseId);
+  // A manually loaded first session has no prescribed kg. A complete, uniform
+  // set of observations can anchor the comparison without changing the log.
+  if (policy === 'double' && lastEntry && !lastEntry.target.unknown && !lastEntry.target.recovery
+      && lastEntry.target.weightKg === undefined && lastEntry.target.sets === config.sets) {
+    const work = lastEntry.sets.slice(0, config.sets);
+    const kg = work[0]?.weightKg;
+    if (kg !== undefined && Number.isFinite(kg) && kg >= 0 && work.length === config.sets
+        && work.every(set => set.done && set.weightKg === kg && set.reps !== undefined)) {
+      lastEntry = { ...lastEntry, target: { ...lastEntry.target, weightKg: kg } };
+    }
+  }
   const reference = lastEntry ?? lastEntryFor(
     routineId === undefined ? trainingWorkouts : trainingWorkouts.filter((w) => w.routineId === undefined),
     config.exerciseId,
@@ -203,6 +217,10 @@ export function nextPrescription({
   // Deload por stalls (vale para linear e double; greyskull tem lógica própria abaixo).
   if (policy !== 'greyskull' && misses >= stallLimit) {
     const base = lastWeight ?? 0;
+    if (assisted) return {
+      weightKg: base + incrementKg, reps: parseRepsRange(config.targetReps ?? '1').min,
+      why: 'Aumente a assistência para aliviar o esforço.', kind: 'double',
+    };
     const newWeight = applyDeload(base, incrementKg);
     return {
       weightKg: newWeight,
@@ -412,6 +430,19 @@ function applyDoublePolicy({
     return relevantSets.every((s) => (s.reps ?? 0) >= range.max);
   })();
 
+  if (session.hit && hittingTop && isCounterweight(config.exerciseId)) {
+    const work = lastEntry.sets.slice(0, config.sets);
+    const previous = work[0]?.weightKg ?? base;
+    const reduce = previous > 0 && incrementKg > 0 && work.length === config.sets
+      && work.every(set => set.done && set.weightKg === previous);
+    return {
+      weightKg: reduce ? Math.max(0, previous - incrementKg) : previous,
+      reps: reduce ? range.min : range.max,
+      reason: { key: 'doubleWeight' },
+      why: reduce ? 'Reduza a assistência e retome o início da faixa.' : 'Confirme a assistência em todas as séries.',
+      kind: 'double',
+    };
+  }
   if (session.hit && hittingTop) {
     const newWeight = base + incrementKg;
     return {

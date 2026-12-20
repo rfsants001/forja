@@ -1,3 +1,4 @@
+import { coachName } from '../lib/coach-names';
 import { TrainingBadge } from '../components/TrainingChoice';
 import { completedPlan } from '../lib/session-target';
 // Tela de histórico de treinos.
@@ -407,7 +408,7 @@ export function Historico() {
     [],
   );
   const routines = useLiveQuery(() => db.routines.toArray(), []);
-  const exercises = useLiveQuery(() => db.exercises.toArray(), []);
+  const exercises = useLiveQuery(() => db.exercises.toArray().then(rows=>rows.map(ex=>({...ex,name:coachName(ex,document.documentElement.lang==='en')}))), [document.documentElement.lang]);
   const categories = useLiveQuery(() => db.categories.toArray(), []);
 
   // Carregando

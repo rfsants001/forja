@@ -72,7 +72,7 @@ const ROLE_FOCUS: Record<DayRole, PlanFocus> = {
   cardio: 'full', // unused for cardio days
 };
 
-import { coachName } from '../lib/coach-names';
+import { coachName, hasCoachLabel } from '../lib/coach-names';
 import { lastLoad } from '../lib/home-load';
 import { homeMovements } from '../lib/home-exercises';
 import { effortNote } from '../lib/training-cycle';
@@ -212,7 +212,9 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
   const targetKg = settings?.bodyWeightGoalKg;
   const formatter = new Intl.NumberFormat(english ? 'en' : 'pt-BR', { maximumFractionDigits: 2 });
   const weightLabel = (value?: number) => value ? formatter.format(value) + ' kg' : t('coach.weightMissing');
-  const selectedCategory = categories?.some((item) => item.id === categoryId) ? categoryId : categories?.[0]?.id ?? '';
+  const selectedCategory = categories?.some((item) => item.id === categoryId) ? categoryId
+    : categories?.find(item => item.id === 'gym' && item.slug === 'musculacao')?.id
+      ?? categories?.find(item => item.slug === 'musculacao')?.id ?? categories?.[0]?.id ?? '';
 
   // Keep selectedCardioId in sync with cardio list
   useEffect(() => {
@@ -427,7 +429,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
               pins.forEach(id=>retained.add(id));
               if(inBlock&&daily){
                 for(const group of requested){
-                  const first=available.find(e=>e.primaryMuscle===group);
+                  const first=available.find(e=>e.primaryMuscle===group&&hasCoachLabel(e));
                   if(first)retained.add(first.id);
                 }
               }

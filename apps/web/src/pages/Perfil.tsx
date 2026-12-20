@@ -1029,9 +1029,14 @@ function CompartilharPlanoSection() {
     try {
       const json = await file.text();
       const counts = await importPlan(json, replacePlanDays);
+      const cycleMessage = counts.cycleStatus === 'restored'
+        ? (language ? ' Training cycle restored.' : ' Ciclo de treino restaurado.')
+        : counts.cycleStatus === 'preserved'
+          ? (language ? ' The existing schedule or cycle was kept. The imported cycle was not activated.' : ' Agenda ou ciclo existente preservado. O ciclo importado não foi ativado.')
+          : '';
       showFeedback(
         t('perf.planImported', [counts.categories, counts.routines, counts.weekPlan]) +
-        (counts.preservedDays > 0 ? ` ${t('sp.preservedDays', [counts.preservedDays])}` : ''),
+        (counts.preservedDays > 0 ? ` ${t('sp.preservedDays', [counts.preservedDays])}` : '') + cycleMessage,
         'ok',
       );
     } catch (err) {
@@ -1047,6 +1052,7 @@ function CompartilharPlanoSection() {
       </div>
       <fieldset className="review-choice" disabled={status==='busy'}>
         <legend>{language?'File and PDF preview':'Prévia do arquivo e do PDF'}</legend>
+        {selection?.cycle && <p className="hint">{language ? 'Training cycle' : 'Ciclo de treino'} · {selection.cycle.cycleWeeks} {language?'weeks':'semanas'} · {selection.cycle.cycleStart}</p>}
         <label><input type="checkbox" checked={all} onChange={event=>setAll(event.target.checked)}/>{language?'Include unscheduled routines':'Incluir rotinas fora da semana'}</label>
         <label><input type="checkbox" checked={notes} onChange={event=>setNotes(event.target.checked)}/>{language?'Include routine and set notes':'Incluir notas das rotinas e dos movimentos'}</label>
         <p className="hint" role="status">{selection?.routines.length??0} {language?'routines':'rotinas'} · {notes?(language?'With notes':'Com notas'):(language?'No notes':'Sem notas')}</p>
@@ -1058,6 +1064,7 @@ function CompartilharPlanoSection() {
 
       <label className="starter-replace">
         <input type="checkbox" checked={replacePlanDays} onChange={(event) => setReplacePlanDays(event.target.checked)} />{t("ui.replacePlanDays")}</label>
+      <p className="hint">{language ? 'Replacing days also applies the cycle from the file, if present.' : 'Ao substituir os dias, o ciclo do arquivo também será aplicado, se houver.'}</p>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         <button
           className="btn"

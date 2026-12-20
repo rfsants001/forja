@@ -154,11 +154,36 @@ export function fullBodyBlock(input, model, limit, layout, priority,short=false)
         -((isUnilateralMovement(c)||c.family==='lunge')?(compact||phase===2?40:4):0);
     }
     const candidates=input.exercises.filter(c=>matches(slot,c)&&!identities.has(movementIdentity(c)));
-    // A different implement does not turn a third Romanian deadlift into a
-    // different pattern. Prefer an actual bridge/thrust on the glute slot.
+    if(slot==='forearms' && !prior && !candidates.some(c=>input.pins?.includes(c.id))){
+      const used = previous.slice(0,phase).flatMap(day=>day.exercises)
+        .map(entry=>catalog.get(entry.exerciseId)).filter(c=>c?.muscle==='forearms');
+      // A unilateral copy takes longer without changing wrist direction or
+      // equipment. Keep the bilateral version for compact sessions.
+      const bilateral=compact?candidates.filter(c=>!isUnilateralMovement(c)):[];
+      const available=bilateral.length?bilateral:candidates;
+      const fresh=available.filter(c=>!used.some(old=>old.family===c.family && old.resistance===c.resistance));
+      const pool=fresh.length?fresh:available;
+      const last=used.at(-1)?.family;
+      const alternate=pool.filter(c=>c.family && c.family!==last && preferred.includes(c.family));
+      return (alternate.length?alternate:pool).sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];
+    }
+    // Prefer a bridge or thrust over a third Romanian deadlift.
     const bridges=slot==='glutes'?candidates.filter(c=>c.family==='hip-extension'):[];
     const pool=bridges.length?bridges:candidates;
     const first=pool.sort((a,b)=>score(b)-score(a)||a.id.localeCompare(b.id))[0];
+    // Keep the chosen implement and the repeatable ABC structure. A provider
+    // repeating the same home press cannot hide another available grip.
+    if(input.venue==='home' && slot==='chest' && phase>0 && !prior && !reference.length
+        && first?.family==='chest-press' && !input.pins?.includes(first.id)){
+      const used=previous.slice(0,phase).flatMap(day=>day.exercises)
+        .map(e=>catalog.get(e.exerciseId)).filter(c=>c?.family==='chest-press');
+      const alreadyUsed=c=>used.some(old=>movementIdentity(old)===movementIdentity(c));
+      if(alreadyUsed(first)){
+        const alternatives=pool.filter(c=>c.family===first.family && c.resistance===first.resistance
+          && !alreadyUsed(c) && (!isUnilateralMovement(c) || (phase===2 && input.minutes>=50)));
+        if(alternatives.length)return alternatives[0];
+      }
+    }
     if(input.venue!=='gym'||prior||!first)return first;
     const press=slot==='chest'&&!input.pins?.includes(first.id)?pool.find(e=>e.family==='chest-press'):undefined;
     return gymChoices(input,press??first,pool,previous);

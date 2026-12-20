@@ -1,3 +1,4 @@
+import { isCounterweight } from './coach-movements.js';
 // Detecção de recordes pessoais (PRs). Função pura — sem efeitos colaterais.
 //
 // Critérios:
@@ -95,6 +96,7 @@ function computeHistoricalBests(
  *   Primeira vez com o exercício → retorna lista vazia.
  */
 export function detectPRs(entry: WorkoutEntry, history: WorkoutLog[]): PR[] {
+  if (isCounterweight(entry.exerciseId)) return [];
   const { exerciseId, sets } = entry;
 
   // Verifica se há histórico anterior para este exercício

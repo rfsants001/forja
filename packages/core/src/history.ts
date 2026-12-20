@@ -1,3 +1,4 @@
+import { isCounterweight } from './coach-movements.js';
 // Funções de leitura honesta do histórico de treinos. Puras e determinísticas — nenhuma
 // dessas funções grava, lança erro de rede ou depende de relógio.
 //
@@ -57,12 +58,15 @@ function minRepsFromTarget(targetReps: string | undefined): number {
  * Para modo time (target.sec definido e target.reps ausente), compara sec.
  * Para modo reps, compara reps.
  */
-function setHit(set: SetLog, target: TargetSnapshot, index: number): boolean {
+function setHit(set: SetLog, target: TargetSnapshot, index: number, assisted: boolean): boolean {
   if (!set.done) return false;
 
   const mainSet = target.mainSets?.[index];
   const weightKg = mainSet?.weightKg ?? target.weightKg;
-  if (weightKg !== undefined && (set.weightKg ?? 0) + 1e-6 < weightKg) return false;
+  if (weightKg !== undefined) {
+    if (assisted ? set.weightKg === undefined || set.weightKg > weightKg + 1e-6
+      : (set.weightKg ?? 0) + 1e-6 < weightKg) return false;
+  }
   if (mainSet !== undefined) return (set.reps ?? 0) >= mainSet.reps;
 
   const isTimeMode = target.sec !== undefined && target.reps === undefined;
@@ -129,7 +133,7 @@ export function readSession(entry: WorkoutEntry): SessionRead {
   let setsHit = 0;
   for (let i = 0; i < setsTotal; i++) {
     const set = setLogs[i];
-    if (!target.unknown && set !== undefined && setHit(set, target, i)) {
+    if (!target.unknown && set !== undefined && setHit(set, target, i, isCounterweight(entry.exerciseId))) {
       setsHit++;
     }
     // set undefined ou done=false → não incrementa setsHit

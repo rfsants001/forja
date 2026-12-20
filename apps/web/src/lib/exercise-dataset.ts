@@ -1,3 +1,4 @@
+import { catalogMuscles } from './catalog-muscles';
 // Carregamento lazy do dataset público de exercícios.
 //
 // Dataset: hasaneyldrm/exercises-dataset
@@ -25,7 +26,7 @@ export async function loadExerciseDataset(): Promise<Exercise[]> {
     const mod = await import('../data/exercises.generated.json');
     // Vite entrega o default export para JSON imports
     const raw = mod.default as Exercise[];
-    _cached = raw;
+    _cached = raw.map(catalogMuscles);
     return _cached;
   } catch (err) {
     console.warn('[exercise-dataset] Falha ao carregar dataset:', err);

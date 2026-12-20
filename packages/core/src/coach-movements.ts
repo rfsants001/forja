@@ -1,3 +1,9 @@
+// The stack on these machines measures assistance. Never treat it as lifted mass.
+const counterweights = new Set([
+  'ds-0009', 'ds-0015', 'ds-0017', 'ds-0019', 'ds-0572', 'ds-1431', 'ds-1432', 'ds-2364',
+]);
+export const isCounterweight = (exerciseId: string) => counterweights.has(exerciseId);
+
 export interface MovementDescription {
   name: string;
   muscle?: string;
@@ -21,7 +27,7 @@ export function movementFamilyFor(exercise: MovementDescription): string | undef
   if (inMuscles('calves') && /\b(calf raises?|calves raises?|panturrilha|gemeos)\b/.test(name)) return 'calf-raise';
   if (inMuscles('hamstrings') && /\b(leg curl|flexao de pernas|flexora)\b/.test(name)) return 'leg-curl';
   if (inMuscles('forearms') && /\b(wrist|punho)\b/.test(name)) {
-    if (/\b(extension|extensao|reverse|reverso)\b/.test(name)) return 'wrist-extension';
+    if (/\b(extension|extensao|revers|reverse|reverso|palms down|pronad[oa])\b/.test(name)) return 'wrist-extension';
     if (/\b(curl|flexao|flexion)\b/.test(name)) return 'wrist-flexion';
   }
   if (inMuscles('shoulders', 'back') && /\b(reverse fly|rear delt|crucifixo inverso|bent over lateral raise)\b/.test(name)) return 'rear-delt-fly';

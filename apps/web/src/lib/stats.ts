@@ -2,7 +2,7 @@
 // Recebe os dados já carregados e devolve métricas prontas pra exibir.
 
 import type { WorkoutLog, Exercise, MuscleGroup, RoutineExercise } from '@forja/core';
-import { estimate1RM } from '@forja/core';
+import { estimate1RM, isCounterweight } from '@forja/core';
 
 // ---------------------------------------------------------------------------
 // Escala comum de esforço
@@ -105,6 +105,7 @@ export function computeSummary(workouts: WorkoutLog[], days: number | null): Per
   let totalVolume = 0;
   for (const workout of filtered) {
     for (const entry of workout.entries) {
+      if (isCounterweight(entry.exerciseId)) continue;
       for (const set of entry.sets) {
         const { reps, weightKg } = set;
         if (set.done && reps !== undefined && Number.isFinite(reps) && reps > 0
@@ -143,6 +144,7 @@ export function computePRs(
 
   for (const workout of filtered) {
     for (const entry of workout.entries) {
+      if (isCounterweight(entry.exerciseId)) continue;
       for (const set of entry.sets) {
         if (!set.done || set.reps === undefined || set.weightKg === undefined) continue;
         if (set.reps <= 0 || set.weightKg <= 0) continue;
@@ -207,6 +209,7 @@ export function computeVolumeByMuscle(
 
   for (const workout of filtered) {
     for (const entry of workout.entries) {
+      if (isCounterweight(entry.exerciseId)) continue;
       const ex = exerciseMap.get(entry.exerciseId);
       if (ex === undefined) continue;
 
@@ -381,6 +384,7 @@ export function topSetEffortCurve(
 
   for (const workout of workouts) {
     for (const entry of workout.entries) {
+      if (isCounterweight(entry.exerciseId)) continue;
       if (entry.exerciseId !== exerciseId) continue;
 
       for (const set of entry.sets) {

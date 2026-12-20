@@ -273,10 +273,10 @@ export const SEED_EXERCISES: Omit<Exercise, 'createdAt' | 'updatedAt'>[] = [
   },
   {
     id: 'agachamento-summo',
-    name: 'Agachamento Sumo',
+    name: 'Agachamento sumô',
     mode: 'reps',
-    primaryMuscle: 'glutes',
-    secondaryMuscles: ['quads', 'hamstrings'],
+    primaryMuscle: 'quads',
+    secondaryMuscles: ['glutes'],
     equipment: ['peso corporal', 'halter'],
     demo: { kind: 'none' },
   },

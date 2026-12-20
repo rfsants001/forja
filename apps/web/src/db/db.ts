@@ -1,3 +1,4 @@
+import { catalogMuscles } from '../lib/catalog-muscles';
 import { databaseName } from '../lib/training-profiles';
 // Camada de persistência local-first (IndexedDB via Dexie). Toda a leitura/escrita do
 // cliente passa por aqui. A instalação opcional replica apenas as tabelas de treino.
@@ -107,6 +108,8 @@ export class ForjaDB extends Dexie {
 }
 
 export const db = new ForjaDB();
+// Also normalize older installations and restored plans without rewriting history.
+db.exercises.hook('reading', catalogMuscles);
 
 /** ID curto e ordenável (timestamp + aleatório). */
 export function uid(prefix = ''): string {

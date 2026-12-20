@@ -282,6 +282,8 @@ export function createCoach(provider) {
       'Gere uma vez cada letra de schedule, na ordem A, B e C se houver. Escolha e ordene os movimentos e proponha repetições. '+
       'Cada bloco precisa de agachamento ou afundo, puxada ou remada e empurrar para peito. Alterne puxadas verticais e horizontais. '+
       'Use cada ID fixado em pins pelo menos uma vez na semana se estiver disponível. Confira o volume da semana inteira após distribuir o tempo. '+
+      'Em antebraços, alterne flexão e extensão de punho. Nomes duplicados ou outras versões do mesmo movimento não são variações. '+
+      'Em exercícios assistidos por contrapeso, menos assistência significa mais dificuldade. Não prescreva quilos. '+
       'Distribua posterior, glúteos, ombros e panturrilhas na semana. Coloque compostos antes dos acessórios. '+
       'Nos compostos com carga ajustável A usa 6–8 repetições, B 9–11, C 12–14 com carga mais leve e mais reserva. '+
       'Com peso corporal reduza as repetições em C. Nos acessórios use 10–15. '+

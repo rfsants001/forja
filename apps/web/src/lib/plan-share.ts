@@ -1,21 +1,22 @@
+import { coachName } from './coach-names';
 import { t } from './i18n';
 import { UiError } from './ui-error';
 import { syncWrite } from '../db/sync-write';
 /**
  * plan-share.ts — G6: Exportar, importar e imprimir o plano semanal.
  *
- * O "plano" é: categorias + rotinas + plano semanal.
+ * Plano com categorias, rotinas, agenda e ciclo opcional desde a versão 2.
  * Inclui definições mínimas dos exercícios referenciados, sem mídia ou notas pessoais.
  *
  * Formato do arquivo:
- * { _meta: { app:'forja', kind:'plan', version:1, exportedAt:ISO },
+ * { _meta: { app:'forja', kind:'plan', version:2, exportedAt:ISO },
  *   categories: Category[], routines: Routine[], weekPlan: WeekPlanRow[] }
  */
 
 import type { Category, Exercise, Routine } from '@forja/core';
 import type { WeekPlanRow } from '../db/db';
 import { db } from '../db/db';
-import { upsertCategory, upsertExercise, upsertRoutine, setWeekday } from '../db/repo';
+import { updateSettings, upsertCategory, upsertExercise, upsertRoutine, setWeekday } from '../db/repo';
 import { isBackupCategory, isBackupExercise, isBackupRoutine, isBackupWeekday } from './backup';
 
 // ---------------------------------------------------------------------------
@@ -33,7 +34,29 @@ interface PlanMeta {
   exportedAt: string;
 }
 
+interface SharedCycle {
+  cycleStart: string;
+  cycleWeeks: number;
+  cycleRoutineIds: string[];
+}
+
+function readCycle(value: unknown, routines: Routine[]): SharedCycle | undefined {
+  if (value === undefined) return;
+  const { cycleStart, cycleWeeks, cycleRoutineIds } = (value ?? {}) as Partial<SharedCycle>;
+  const ids = new Set(routines.filter(r => r.trainingPhase !== undefined).map(r => r.id));
+  const start = typeof cycleStart === 'string' ? new Date(cycleStart + 'T00:00:00Z') : undefined;
+  if (typeof cycleStart !== 'string' || !start || !Number.isFinite(start.getTime()) ||
+      start.toISOString().slice(0,10) !== cycleStart ||
+      typeof cycleWeeks !== 'number' || ![4,5,6,7,8,10,12].includes(cycleWeeks) ||
+      !Array.isArray(cycleRoutineIds) || !cycleRoutineIds.length ||
+      new Set(cycleRoutineIds).size !== cycleRoutineIds.length ||
+      cycleRoutineIds.some(id => !ids.has(id))) throw new UiError('file.planRows');
+  // Never pass arbitrary fields from a file into settings.
+  return { cycleStart, cycleWeeks, cycleRoutineIds };
+}
+
 interface PlanFile {
+  cycle?: SharedCycle;
   _meta: PlanMeta;
   categories: Category[];
   routines: Routine[];
@@ -48,7 +71,7 @@ interface PlanFile {
 export interface ShareOptions { notes?:boolean; all?:boolean }
 
 export function shareSelection(options:ShareOptions={}){
-  return db.transaction('r',[db.categories,db.routines,db.weekPlan],async()=>{
+  return db.transaction('r',[db.categories,db.routines,db.weekPlan,db.settings],async()=>{
     const [categories,routines,weekPlan]=await Promise.all([
       db.categories.orderBy('order').toArray(),db.routines.orderBy('order').toArray(),db.weekPlan.toArray()
     ]);
@@ -57,12 +80,18 @@ export function shareSelection(options:ShareOptions={}){
       ...r,note:undefined,exercises:r.exercises.map(ex=>({...ex,note:undefined}))
     });
     const used=new Set(selected.map(r=>r.categoryId));
-    return {categories:categories.filter(c=>used.has(c.id)),routines:selected,weekPlan};
+    const settings = await db.settings.get('app');
+    const included = new Set(selected.filter(r => r.trainingPhase !== undefined).map(r => r.id));
+    const cycleRoutineIds = settings?.cycleRoutineIds?.filter(id => included.has(id));
+    const cycle = settings?.cycleStart && settings.cycleWeeks && cycleRoutineIds?.length
+      ? readCycle({cycleStart:settings.cycleStart,cycleWeeks:settings.cycleWeeks,cycleRoutineIds},selected)
+      : undefined;
+    return {categories:categories.filter(c=>used.has(c.id)),routines:selected,weekPlan,cycle};
   });
 }
 
 export async function exportPlan(options:ShareOptions={}): Promise<string> {
-  const {categories,routines,weekPlan}=await shareSelection(options);
+  const {categories,routines,weekPlan,cycle}=await shareSelection(options);
   const exerciseIds = [...new Set(routines.flatMap((routine) => routine.exercises.map((entry) => entry.exerciseId)))];
   const exercises = (await db.exercises.bulkGet(exerciseIds)).flatMap((exercise) => exercise === undefined ? [] : [{
     id: exercise.id,
@@ -89,6 +118,7 @@ export async function exportPlan(options:ShareOptions={}): Promise<string> {
     routines,
     weekPlan,
     exercises,
+    cycle,
   };
 
   return JSON.stringify(plan, null, 2);
@@ -123,6 +153,7 @@ export interface PlanImportCounts {
   routines: number;
   weekPlan: number;
   preservedDays: number;
+  cycleStatus: 'none' | 'restored' | 'preserved';
 }
 
 export function parsePlan(json: string) {
@@ -142,7 +173,7 @@ export function parsePlan(json: string) {
   }
 
   const file = parsed as { _meta: { app?: unknown; kind?: unknown; version?: unknown }; categories?: unknown;
-    routines?: unknown; weekPlan?: unknown; exercises?: unknown };
+    routines?: unknown; weekPlan?: unknown; exercises?: unknown; cycle?: unknown };
   const meta = file._meta;
   if (meta?.app !== PLAN_APP || meta.kind !== PLAN_KIND || (meta.version !== 1 && meta.version !== PLAN_VERSION)) {
     throw new UiError('file.planApp');
@@ -159,12 +190,15 @@ export function parsePlan(json: string) {
   const routines = file.routines as Routine[];
   const weekPlanRows = file.weekPlan as WeekPlanRow[];
   const exercises = rawExercises as Exercise[];
-  return { categories, routines, weekPlanRows, exercises };
+  if (new Set(routines.map(r => r.id)).size !== routines.length ||
+      new Set(weekPlanRows.map(row => row.weekday)).size !== weekPlanRows.length) throw new UiError('file.planRows');
+  const cycle = meta.version === PLAN_VERSION ? readCycle(file.cycle,routines) : undefined;
+  return { categories, routines, weekPlanRows, exercises, cycle };
 }
 
 export async function importPlan(json: string, replaceDays = false): Promise<PlanImportCounts> {
-  const { categories, routines, weekPlanRows, exercises } = parsePlan(json);
-  return syncWrite(['categories', 'exercises', 'routines', 'weekPlan'], async () => {
+  const { categories, routines, weekPlanRows, exercises, cycle } = parsePlan(json);
+  return syncWrite(['categories', 'exercises', 'routines', 'weekPlan', 'settings'], async () => {
     const allExerciseIds = new Set<string>([...await db.exercises.toCollection().primaryKeys(), ...exercises.map((ex) => ex.id)]);
     const categoryIds = new Set<string>([...await db.categories.toCollection().primaryKeys(), ...categories.map((cat) => cat.id)]);
     const routineIds = new Set<string>([...await db.routines.toCollection().primaryKeys(), ...routines.map((routine) => routine.id)]);
@@ -206,7 +240,19 @@ export async function importPlan(json: string, replaceDays = false): Promise<Pla
       }
       await setWeekday(row.weekday, routineId);
     }
-    return { categories: categories.length, routines: routines.length, weekPlan: weekPlanRows.length - preservedDays, preservedDays };
+    let cycleStatus: PlanImportCounts['cycleStatus'] = 'none';
+    if (cycle) {
+      const settings = await db.settings.get('app');
+      const cycleRoutineIds = cycle.cycleRoutineIds.map(id => remapped.get(id) ?? id);
+      const existingCycle = settings?.cycleStart && settings.cycleWeeks;
+      if (!replaceDays && (preservedDays > 0 || existingCycle)) {
+        cycleStatus = 'preserved';
+      } else {
+        await updateSettings({ ...cycle, cycleRoutineIds });
+        cycleStatus = 'restored';
+      }
+    }
+    return { categories: categories.length, routines: routines.length, weekPlan: weekPlanRows.length - preservedDays, preservedDays, cycleStatus };
   });
 }
 
@@ -267,7 +313,7 @@ export async function printPlan(options:ShareOptions={}): Promise<void> {
     const rotHtml = catRoutines.map((rot) => {
       const exRows = rot.exercises.map((re) => {
         const ex = exMap.get(re.exerciseId);
-        const exName = ex?.name ?? re.exerciseId;
+        const exName = ex ? coachName(ex,settings?.lang==='en') : re.exerciseId;
         const repsLabel = re.targetReps !== undefined
           ? re.targetReps
           : re.targetSec !== undefined

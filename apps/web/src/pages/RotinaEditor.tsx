@@ -1,3 +1,4 @@
+import { coachName } from '../lib/coach-names';
 import { trainingGoals,trainingRoles,type TrainingGoal,type TrainingRole } from '@forja/core';
 import { useT } from '../lib/i18n';
 import '../styles/setup.css';
@@ -17,7 +18,7 @@ import {
   Unlink2,
 } from 'lucide-react';
 import type { RoutineExercise, ProgressionPolicy, ExerciseMode, MuscleGroup, Exercise, WorkoutLog } from '@forja/core';
-import { estimate1RM } from '@forja/core';
+import { estimate1RM, isCounterweight } from '@forja/core';
 import { db } from '../db/db';
 import { upsertRoutine, deleteRoutine } from '../db/repo';
 import { UiError } from '../lib/ui-error';
@@ -103,7 +104,7 @@ function ExPicker({ onSelect, onClose }: ExPickerProps) {
     const all = exercises ?? [];
     const q = query.toLowerCase().trim();
     return all.filter((ex) => {
-      if (q.length > 0 && !ex.name.toLowerCase().includes(q)) return false;
+      if (q.length > 0 && !ex.name.toLowerCase().includes(q) && !coachName(ex,document.documentElement.lang==='en').toLowerCase().includes(q)) return false;
       if (muscleFilter !== null && ex.primaryMuscle !== muscleFilter) return false;
       return true;
     });
@@ -189,7 +190,7 @@ function ExPicker({ onSelect, onClose }: ExPickerProps) {
               {/* G1: miniatura da demo */}
               <Media exerciseId={ex.id} demo={ex.demo} name={ex.name} size="sm" staticOnly />
               <div className="ex-info">
-                <div className="ex-name">{ex.name}</div>
+                <div className="ex-name">{coachName(ex,document.documentElement.lang==='en')}</div>
                 <div className="ex-meta">
                   {t(`muscle.${ex.primaryMuscle}`)} · {t(`mode.${ex.mode}`)}
                 </div>
@@ -654,7 +655,7 @@ export function RotinaEditor() {
     let best1RM = 0;
     for (const wo of workouts) {
       for (const entry of wo.entries) {
-        if (entry.exerciseId !== rex.exerciseId) continue;
+        if (entry.exerciseId !== rex.exerciseId || isCounterweight(entry.exerciseId)) continue;
         for (const s of entry.sets) {
           if (!s.done || s.weightKg === undefined || s.reps === undefined) continue;
           const rm = estimate1RM(s.weightKg, s.reps);
@@ -919,7 +920,7 @@ export function RotinaEditor() {
               key={rex._key}
               rex={rex}
               mode={info.mode}
-              exName={info.name}
+              exName={coachName(info,document.documentElement.lang==='en')}
               demo={info.demo}
               index={i}
               total={rexList.length}
