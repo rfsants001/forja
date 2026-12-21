@@ -1,5 +1,6 @@
 import { useContext } from 'react';
-import { OpenGuide } from '../components/AppStartup';
+import { ReleaseNote } from '../components/Learning';
+import { GuideContext } from '../components/AppStartup';
 import { TrainingBadge } from '../components/TrainingChoice';
 import { buildActiveExercise, completedPlan, progressionHistory } from '../lib/session-target';
 import { cycleStatus, recentWork, stageText, sessionStage } from '../lib/training-cycle';
@@ -84,7 +85,7 @@ export function Home() {
   const planned=dashboard?.week.filter(day=>day.routine?.exercises.length)??[];
   const hit=planned.filter(day=>day.completed).length;
   const en=dashboard?.lang==='en';
-  const openGuide = useContext(OpenGuide);
+  const { openGuide, touring } = useContext(GuideContext);
 
   return (
     <div className="journal">
@@ -99,6 +100,7 @@ export function Home() {
         </div>
       </header>
 
+      {!active && !touring && dashboard && <ReleaseNote en={en} />}
       <TrainingProfiles compact settings={dashboard?.settings}/>
       {dashboard?.cycle&&<div className="forge-strip">
         <strong>{dashboard.cycle.stage==='complete'?(en?'Cycle complete':'Ciclo concluído'):(en?'Week ':'Semana ')+dashboard.cycle.week+' / '+dashboard.cycle.weeks}</strong>

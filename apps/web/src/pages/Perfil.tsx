@@ -1,3 +1,4 @@
+import { GuideContext } from '../components/AppStartup';
 import { TrainingProfiles } from '../components/TrainingProfiles';
 import { errorMessage } from '../lib/ui-error';
 import { Link } from 'react-router-dom';
@@ -5,11 +6,11 @@ import { useT } from '../lib/i18n';
 import '../styles/perfil.css';
 import '../styles/print.css';
 
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
-  User, Trash2, CheckCircle2, Download, Upload,
+  Compass, User, Trash2, CheckCircle2, Download, Upload,
   Database, ArrowDownToLine, Share2, Printer, FileInput, ClipboardList, PlugZap, Laptop, Dumbbell, ChevronRight,
 } from 'lucide-react';
 import { DEFAULT_SETTINGS, toISO } from '@forja/core';
@@ -1126,6 +1127,7 @@ function CompartilharPlanoSection() {
 
 export function Perfil() {
   const t = useT();
+  const { openGuide } = useContext(GuideContext);
   const { hash } = useLocation();
   useEffect(() => {
     if (!['#training-profiles','#importar-historico', '#profile-weight', '#profile-offline', '#profile-settings', '#profile-backup', '#profile-plan'].includes(hash)) return;
@@ -1164,6 +1166,9 @@ export function Perfil() {
             {t('nav.profile')}
           </h1>
         </div>
+        <button type="button" className="guide-trigger" onClick={openGuide}>
+          <Compass size={17} aria-hidden />{settings.lang === 'en' ? 'Forja guide' : 'Guia do Forja'}
+        </button>
       </div>
 
       <nav className="page-sections" aria-label={t('port.profileSections')}>

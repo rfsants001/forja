@@ -1,3 +1,5 @@
+import { FirstTip } from '../components/Learning';
+import { dismissTips } from '../lib/onboarding';
 import { TrainingBadge } from '../components/TrainingChoice';
 import { buildActiveExercise, progressionHistory } from '../lib/session-target';
 // Página de treino guiado — sessão ativa.
@@ -890,6 +892,7 @@ export function TreinoGuiado() {
     try {
       const records = detectAllPRs(active.exercises, workouts ?? []).filter((pr) => pr.kind !== 'reps');
       await finish(records);
+      dismissTips('workout');
       navigate('/historico');
     } catch {
       setFinishError(t('tg.finishFailed'));
@@ -1140,6 +1143,9 @@ export function TreinoGuiado() {
             </section>
           )}
 
+          {!restActive && !work && !currentEx.sets.some(set => set.done) &&
+            <FirstTip topic={isTimedMode ? 'timer' : 'sets'} en={settings?.lang === 'en'} />}
+
           {/* Labels de coluna */}
           <div className="tg-col-labels">
             <span />
@@ -1180,6 +1186,8 @@ export function TreinoGuiado() {
               onComplete={() => { stopRest(); setRestAnnouncement(t('tg.restComplete')); }} />
           )}
 
+          {restActive && <FirstTip topic="rest" en={settings?.lang === 'en'} />}
+
           {/* Calculadora de anilhas (G15) — só no modo reps com peso */}
           {!isTimedMode && homeMode && <div className="forge-strip">
             {exData?.equipment.some(k=>/halter|dumbbell/i.test(k))&&<strong>{settings?.lang==='en'?'Per dumbbell':'Por halter'}</strong>}
@@ -1204,6 +1212,8 @@ export function TreinoGuiado() {
             useSessionStore.setState({active:{...active,currentIndex:Math.max(0,first),pausedAt:Date.now(),rest:{endsAt:null}}});
             navigate('/');
           }}/>}
+        {!restActive && plannedSets > 0 && completedSets === plannedSets &&
+          <FirstTip topic="finish" en={settings?.lang === 'en'} />}
         {/* Navegação entre exercícios */}
         <div className="tg-ex-nav">
           <button

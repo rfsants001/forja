@@ -16,8 +16,8 @@ const steps = [
     pt: ['Treine pela tela Hoje', 'Com uma rotina marcada, este botão inicia ou retoma a sessão. Registre as séries conforme avança e finalize para guardar o resultado.'],
     en: ['Train from Today', 'With a routine scheduled, this button starts or resumes a session. Log each set as you go, then finish to save the result.'] },
   { route: '/', target: '.journal-stats .journal-panel-link',
-    pt: ['Acompanhe sua evolução', 'Abra Progresso para comparar suas cargas. Em Histórico, confira cada sessão. Para rever este tour, abra Guia do Forja em Hoje.'],
-    en: ['Track your progress', 'Open Progress to compare weights and History to review each session. Replay this tour from Forja guide on Today.'] },
+    pt: ['Acompanhe sua evolução', 'Abra Progresso para comparar suas cargas. Em Histórico, confira cada sessão. Reveja o tour em Hoje ou Perfil pelo Guia do Forja.'],
+    en: ['Track your progress', 'Open Progress to compare weights and History to review each session. Replay the tour from Forja guide on Today or Profile.'] },
 ];
 
 export function ProductTour({ en, onClose }: { en: boolean; onClose: () => void }) {

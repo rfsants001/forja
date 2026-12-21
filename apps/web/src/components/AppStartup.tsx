@@ -2,13 +2,14 @@ import { createContext, useEffect, useRef, useState, type ReactNode } from 'reac
 import { ArrowRight, CalendarDays, Compass, Dumbbell, LockKeyhole, Sparkles } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { Settings } from '@forja/core';
+import { resetTips } from '../lib/onboarding';
 import { updateSettings } from '../db/repo';
 import { t as translate, type Lang } from '../lib/i18n';
 import { useSessionStore } from '../store/session';
 import { ProductTour } from './ProductTour';
 import '../styles/startup.css';
 
-export const OpenGuide = createContext(() => {});
+export const GuideContext = createContext({ openGuide() {}, touring: false });
 
 const starts = [
   { Icon: CalendarDays, to: '/treinos?planos=1', pt: ['Planos prontos', 'Veja a semana antes de aplicar.'], en: ['Starter plans', 'Preview a week before applying it.'] },
@@ -17,14 +18,13 @@ const starts = [
 ] as const;
 
 /** Mounted before local initialization, so startup never waits on a blank root. */
-export function AppStartup({ initialization, children }: { initialization: Promise<Settings>; children: ReactNode }) {
+export function AppStartup({ initialization, children }: { initialization: Promise<{ settings: Settings; first: boolean }>; children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [phase, setPhase] = useState<'boot' | 'intro' | 'ready' | 'tour' | 'error'>('boot');
   const [lang, setLang] = useState<Lang>('pt');
-  const [hideIntro, setHideIntro] = useState(false);
+  const [reset, setReset] = useState<'initial' | 'done' | 'temporary'>('initial');
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(false);
   const replay = useRef(false);
   const entry = useRef(location);
   const t = (key: string) => translate(key, lang);
@@ -32,10 +32,10 @@ export function AppStartup({ initialization, children }: { initialization: Promi
 
   useEffect(() => {
     let cancelled = false;
-    void initialization.then((settings) => {
+    void initialization.then(({ settings, first }) => {
       if (cancelled) return;
       setLang(settings.lang ?? 'pt');
-      setPhase(settings.hideIntro || useSessionStore.getState().active || entry.current.pathname === '/conectar'
+      setPhase(!first || settings.hideIntro || useSessionStore.getState().active || entry.current.pathname === '/conectar'
         ? 'ready' : 'intro');
     }).catch(() => { if (!cancelled) setPhase('error'); });
     return () => { cancelled = true; };
@@ -51,6 +51,7 @@ export function AppStartup({ initialization, children }: { initialization: Promi
   function openGuide() {
     entry.current = location;
     replay.current = true;
+    setReset('initial');
     setLang(document.documentElement.lang === 'en' ? 'en' : 'pt');
     window.scrollTo(0, 0);
     setPhase('intro');
@@ -59,30 +60,28 @@ export function AppStartup({ initialization, children }: { initialization: Promi
   async function finish(to?: string) {
     if (saving) return;
     setSaving(true);
-    setError(false);
-    try {
-      if (hideIntro && !replay.current) await updateSettings({ hideIntro: true });
-      if (to && to !== 'tour') {
-        replay.current = false;
-        navigate(to);
-      }
-      setPhase(to === 'tour' ? 'tour' : 'ready');
-    } catch {
-      setError(true);
-    } finally {
-      setSaving(false);
+    if (!replay.current) {
+      // Preserve this preference in legacy backups. The installation also remembers
+      // first use independently, so an unavailable write must not trap the user.
+      await updateSettings({ hideIntro: true }).catch(() => undefined);
     }
+    if (to && to !== 'tour') {
+      replay.current = false;
+      navigate(to);
+    }
+    setSaving(false);
+    setPhase(to === 'tour' ? 'tour' : 'ready');
   }
 
-  if (phase === 'ready' || phase === 'tour') return (
-    <OpenGuide.Provider value={openGuide}>
+  const app = (
+    <GuideContext.Provider value={{ openGuide, touring: phase === 'tour' }}>
       {children}
       {phase === 'tour' && <ProductTour en={en} onClose={() => {
         window.scrollTo(0, 0);
         navigate(entry.current, { replace: true, state: entry.current.state });
         setPhase('ready');
       }} />}
-    </OpenGuide.Provider>
+    </GuideContext.Provider>
   );
 
   if (phase === 'boot' || phase === 'error') return (
@@ -98,18 +97,23 @@ export function AppStartup({ initialization, children }: { initialization: Promi
     </main>
   );
 
-  return (
-    <main className="startup-intro" aria-label={t('intro.label')}>
+  const back = entry.current.pathname === '/perfil'
+    ? (en ? 'Back to Profile' : 'Voltar ao Perfil') : (en ? 'Back to Today' : 'Voltar para Hoje');
+  return <>
+    <div className="guide-app" hidden={phase === 'intro'}>
+      {(phase !== 'intro' || replay.current) && app}
+    </div>
+    {phase === 'intro' && <main className="startup-intro" aria-label={t('intro.label')}>
       <div className="intro-shell">
         <header className="intro-header">
           <div className="intro-brand"><img src="/favicon.svg" width="30" height="30" alt="" />FORJA</div>
           <button className="intro-button quiet" disabled={saving} onClick={() => void finish()}>
-            {replay.current ? (en ? 'Back to Today' : 'Voltar para Hoje') : t('intro.skip')} <ArrowRight size={16} aria-hidden />
+            {replay.current ? back : t('intro.skip')} <ArrowRight size={16} aria-hidden />
           </button>
         </header>
         <div className="intro-body">
           <section className="intro-copy">
-            <p className="startup-eyebrow">{en ? 'Welcome to Forja' : 'Boas-vindas ao Forja'}</p>
+            <p className="startup-eyebrow">{replay.current ? (en ? 'Forja guide' : 'Guia do Forja') : (en ? 'Welcome to Forja' : 'Boas-vindas ao Forja')}</p>
             <h1 id="intro-title" tabIndex={-1}>{en ? 'Your workout,' : 'Seu treino,'}<br/><em>{en ? 'day by day.' : 'dia a dia.'}</em></h1>
             <p>{en ? 'Plan your week. Open Today to log sets, reps and weights as you train. Follow your progress over time.'
               : 'Monte sua semana. Em Hoje, registre séries, repetições e cargas durante o treino. Acompanhe sua evolução em Progresso.'}</p>
@@ -130,12 +134,17 @@ export function AppStartup({ initialization, children }: { initialization: Promi
           <p><LockKeyhole size={17} aria-hidden />{en
             ? 'Saved on this device by default. AI is optional and sends workout details to your chosen provider.'
             : 'Por padrão, os dados ficam neste aparelho. A IA é opcional e envia dados do treino ao provedor escolhido.'}</p>
-          {replay.current ? <span>{en ? 'Today → Forja guide' : 'Hoje → Guia do Forja'}</span> :
-            <label className="intro-hide"><input type="checkbox" checked={hideIntro} disabled={saving}
-              onChange={(event) => setHideIntro(event.target.checked)} />{t('intro.hide')}</label>}
-          {error && <p className="intro-error" role="alert">{t('intro.saveError')}</p>}
+          {replay.current ? <div className="guide-reset">
+            {reset === 'initial'
+              ? <button className="intro-button quiet" onClick={() => setReset(resetTips() ? 'done' : 'temporary')}>
+                {en ? 'Turn tips back on' : 'Reativar dicas'}
+              </button>
+              : <span role="status">{reset === 'done'
+                ? (en ? 'Plan and workout tips are on.' : 'Dicas do plano e do treino reativadas.')
+                : (en ? 'Tips enabled for this session only.' : 'Dicas reativadas só nesta sessão.')}</span>}
+          </div> : <span>{en ? 'Replay anytime in Today → Forja guide' : 'Reveja quando quiser em Hoje → Guia do Forja'}</span>}
         </footer>
       </div>
-    </main>
-  );
+    </main>}
+  </>;
 }

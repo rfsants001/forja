@@ -50,9 +50,28 @@
 .intro-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px 28px; padding-top: 18px; border-top: 1px solid var(--border-soft); font-size: 13px; color: var(--text-2); }
 .intro-footer p { display: flex; align-items: start; gap: 10px; max-width: 64ch; line-height: 1.55; }
 .intro-footer svg { margin-top: 2px; flex: none; }
-.intro-hide { flex-shrink: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
-.intro-hide input { flex: 0 0 18px; width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
-.intro-error { color: var(--danger); }
+.guide-app:not([hidden]) { display: contents; }
+.intro-footer > span { max-width: 31ch; color: var(--text-muted); line-height: 1.45; }
+.guide-reset { text-align: right; }
+.guide-reset button { color: var(--accent); border: 1px solid var(--control-border); }
+.learning-tip {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: start;
+  gap: 10px; width: 100%; padding: 12px 6px 12px 14px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+  border-left: 3px solid var(--accent); border-radius: 3px; color: var(--text);
+}
+.learning-tip > svg { margin-top: 2px; color: var(--accent); }
+.learning-tip strong { color: var(--accent); font: 750 12px/1.4 var(--font-body); letter-spacing: .06em; text-transform: uppercase; }
+.learning-tip p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
+.learning-tip button { display: grid; place-items: center; width: 40px; height: 40px; margin-top: -8px; color: var(--text-2); }
+.learning-tip button:hover { color: var(--accent); background: var(--surface-2); }
+.release-note { margin-bottom: 18px; }
+.session-log .learning-tip { margin-block: 12px; }
+@media (max-width: 500px) {
+  .learning-tip { gap: 6px; padding-left: 10px; }
+  .intro-footer > span { max-width: none; margin-top: 8px; }
+  .guide-reset { margin-top: 10px; text-align: left; }
+}
 .journal-tools, .guide-trigger { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .guide-trigger { gap: 7px; min-height: 44px; color: var(--accent); font-weight: 700; font-size: 14px; }
 .guide-trigger:hover { text-decoration: underline; }
@@ -99,7 +118,7 @@ dialog.product-tour[open] {
   .journal-tools { width: 100%; justify-content: space-between; gap: 4px 8px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion=off]) :is(.intro-body, .tour-copy) { animation: guide-in .22s ease-out; }
+  html:not([data-motion=off]) :is(.intro-body, .tour-copy, .learning-tip) { animation: guide-in .22s ease-out; }
   html:not([data-motion=off]) .intro-choices button svg:last-child { transition: transform .18s ease; }
   html:not([data-motion=off]) .intro-choices button:hover svg:last-child { transform: translateX(4px); }
   html:not([data-motion=off]) .tour-progress span { transition: background-color .2s ease; }

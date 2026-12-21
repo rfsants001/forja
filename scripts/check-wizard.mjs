@@ -44,7 +44,6 @@ async function open(page, path = '/perfil') {
   const skip = page.getByRole('button', { name: 'Pular introdução', exact: true });
   await Promise.race([skip.waitFor(), page.locator('.app-navigation').waitFor()]);
   if (await skip.isVisible()) {
-    await page.getByRole('checkbox', { name: 'Não mostrar a introdução novamente', exact: true }).check();
     await skip.click();
   }
   await page.locator('.app-navigation').waitFor();
@@ -100,6 +99,7 @@ try{
     }
   };
   await page.locator('.wizard-launch button').last().click();
+  await modal.locator('[data-topic=venue]').waitFor();
   await modal.locator('.forge-venues button').last().click();
   await modal.locator('[aria-labelledby=coach-level-label]').selectOption('advanced');
   await modal.getByRole('checkbox',{name:/Piloto/}).check();
@@ -109,18 +109,21 @@ try{
   await capture('objective',true);
   await next();
   for(let i=0;i<6;i++)await modal.locator('.coach-day-toggle').nth(i).click();
+  await modal.locator('[data-topic=days]').waitFor();
   await capture('dates',true);
   await page.keyboard.press('Escape');
   await modal.waitFor({state:'detached'});
   await page.reload();
   await page.getByRole('button',{name:'Retomar rascunho'}).click();
   assert.equal(await modal.locator('.coach-day-toggle[aria-pressed=true]').count(),6);
+  assert.equal(await modal.locator('[data-topic=days]').count(),0);
   await until(async()=>await modal.locator('.wizard-next').innerText().then(t=>/sugestão/i.test(t)),'AI offline after restore');
   await next();
   await modal.locator('.training-divisions').waitFor();
   assert.equal(await modal.locator('.coach-day-card').count(),0);
   await capture('split',true);
   await next();
+  await modal.locator('[data-topic=priorities]').waitFor();
   await modal.locator('.plan-policy summary').last().click();
   const inventoryBox=modal.getByRole('checkbox',{name:/nomes, pesos/});
   assert(await inventoryBox.isDisabled());
@@ -135,6 +138,7 @@ try{
   await next();
   const save=page.locator('.coach-proposal .self-host-actions button:enabled').last();
   await save.waitFor();
+  await page.locator('.coach-proposal [data-topic=review]').waitFor();
   assert.deepEqual(calls,['advice','rotation']);
   await save.click();
   await until(async()=>(await rows(page,'weekPlan')).filter(d=>d.routineId).length===6,'plan was not saved');

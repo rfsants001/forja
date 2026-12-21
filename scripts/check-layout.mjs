@@ -62,7 +62,6 @@ try {
   const skip = page.getByRole('button',{name:'Pular introdução',exact:true});
   await skip.waitFor();
   await scan('intro');
-  await page.locator('.intro-hide input').check();
   await skip.click();
   await page.locator('.app-navigation').waitFor();
   for (const [name, path] of Object.entries(routes)) {

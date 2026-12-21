@@ -9,16 +9,18 @@ import { initializeOffline } from './lib/offline';
 import { reconcileCompletedSession } from './store/session';
 import { AppStartup } from './components/AppStartup';
 import { ensureSeed } from './db/seed';
+import { firstLaunch } from './lib/onboarding';
 import { getSettings } from './db/repo';
 import { applyAppearance } from './lib/appearance';
 
 async function initialize() {
+  const first = await firstLaunch();
   await ensureSeed();
   await reconcileCompletedSession();
   const settings = await getSettings();
   applyAppearance(settings.theme, settings.accent, window.matchMedia('(prefers-color-scheme: light)').matches);
   document.documentElement.lang = settings.lang === 'en' ? 'en' : 'pt-BR';
-  return settings;
+  return { settings, first };
 }
 
 // Start exactly once, outside StrictMode; show the welcome while IndexedDB opens.

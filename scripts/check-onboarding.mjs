@@ -28,12 +28,12 @@ let browser, page;
 const errors = [];
 const button = name => page.getByRole('button', { name, exact: true });
 const shot = name => page.screenshot({ animations: 'disabled', path: join(artifacts, name + '.png') });
-async function newUser(width, height, motion = 'reduce') {
+async function newUser(width, height, motion = 'reduce', path = '/') {
   const tab = await browser.newPage({ extraHTTPHeaders: { 'X-Forja-Desktop': 'test-only' },
     viewport: { width, height }, reducedMotion: motion });
   tab.setDefaultTimeout(9000);
   tab.on('pageerror', e => errors.push(e.message));
-  await tab.goto(origin);
+  await tab.goto(origin+path);
   await tab.locator('#intro-title').waitFor();
   await tab.evaluate(() => document.fonts.ready);
   return tab;
@@ -88,11 +88,13 @@ try {
   for (const [width, height] of [[1366,820],[390,844],[320,640],[768,900]]) {
     page = await newUser(width, height, width === 1366 ? 'no-preference' : 'reduce');
     await shot('intro-' + width);
-    await page.locator('.intro-hide input').check();
+    assert.equal(await page.locator('.startup-intro input').count(),0);
     await tour(width);
     for (const table of ['routines','workouts','agendaVersions'])
       assert.equal((await rows(page,table)).length, 0);
     await page.reload();
+    await page.locator('.journal-start').waitFor();
+    assert.equal(await page.locator('.startup-intro,.release-note').count(),0);
     await page.locator('.guide-trigger').click();
     await page.locator('.intro-copy button').click();
     await button('Fechar tour').waitFor();
@@ -104,16 +106,61 @@ try {
     await page.close();
   }
 
-  page = await newUser(390,844);
-  assert.equal(await page.isChecked('.intro-hide input'), false);
-  await page.goto(origin + '/treinos');
+  page = await newUser(320,640);
+  await page.locator('.intro-copy .primary').click();
+  await step(1,'skip');
+  await page.keyboard.press('Escape');
+  await page.locator('.journal-start').waitFor();
+  await page.reload();
+  await page.locator('.journal-start').waitFor();
+  assert.equal(await page.locator('.startup-intro,.product-tour,.release-note').count(),0);
+  await page.close();
+
+  page = await newUser(390,844,'reduce','/treinos');
+  assert.equal(await page.locator('.startup-intro input').count(),0);
   await button('Pular introdução').click();
   await page.locator('.workout-tools').waitFor();
   assert.equal(new URL(page.url()).pathname, '/treinos');
   await page.reload();
+  await page.locator('.workout-tools').waitFor();
+  assert.equal(await page.locator('.startup-intro').count(),0);
+  assert.equal((await rows(page,'settings')).find(row=>row.id==='app').hideIntro,true);
+  await page.close();
+
+  page = await newUser(390,844);
   await page.locator('.intro-choices button').nth(1).click();
   await page.waitForURL('**/perfil/assistente#montar-treino');
   await page.locator('#montar-treino').waitFor();
+  await page.locator('.wizard-launch button').last().click();
+  await page.locator('[data-topic=venue]').waitFor();
+  await shot('plan-venue');
+  await button('Dispensar dicas do plano').click();
+  await page.locator('.wizard-next').click();
+  await page.locator('.wizard-next').click();
+  assert.equal(await page.locator('.forge-wizard [data-topic]').count(),0);
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await page.locator('.wizard-launch button').last().click();
+  assert.equal(await page.locator('.forge-wizard [data-topic]').count(),0);
+  await page.keyboard.press('Escape');
+  await page.goto(origin+'/perfil');
+  await page.locator('.guide-trigger').click();
+  await button('Reativar dicas').click();
+  await page.getByText('Dicas do plano e do treino reativadas.').waitFor();
+  await button('Voltar ao Perfil').click();
+  await page.waitForFunction(() => document.activeElement.matches('.guide-trigger'));
+  await page.locator('.guide-trigger').click();
+  await page.locator('.intro-copy button').click();
+  await step(1,'profile');
+  await page.keyboard.press('Escape');
+  await page.locator('.guide-trigger').waitFor();
+  assert.equal(new URL(page.url()).pathname,'/perfil');
+  await page.goto(origin+'/perfil/assistente');
+  await page.locator('.wizard-launch button').last().click();
+  await page.locator('[data-topic=venue]').waitFor();
+  await page.keyboard.press('Escape');
+  console.log('First run, deep link, automatic dismissal, Profile replay and tip controls OK');
+
   await page.goto(origin+'/conectar');
   await page.locator('.app-navigation').waitFor();
   assert.equal(await page.locator('.startup-intro').count(),0);
@@ -128,7 +175,9 @@ try {
     };
   }));
   await page.goto(origin);
-  await button('Skip introduction').waitFor();
+  await button('Forja guide').waitFor();
+  assert.equal(await page.locator('.startup-intro').count(),0);
+  await button('Forja guide').click();
   await page.locator('.intro-copy button').click();
   await step(1,'light');
   await button('Next').click();
@@ -138,7 +187,7 @@ try {
   await page.close();
 
   page = await newUser(390,844);
-  await page.locator('.intro-hide input').check();
+  assert.equal(await page.locator('.startup-intro input').count(),0);
   await page.locator('.intro-choices button').last().click();
   await page.waitForSelector('#routine-category option[value=gym]', { state:'attached' });
   assert.equal(await page.inputValue('#routine-category'),'gym');
@@ -224,11 +273,82 @@ try {
   await page.getByRole('alert').first().waitFor();
   assert.equal(await page.locator('#routine-form').count(),0);
   assert.equal((await rows(page,'routines')).length,2);
+
+  // Simulate a pre-0.6.1 installation with no new guide keys.
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage)) if (key.startsWith('forja.guide.')) localStorage.removeItem(key);
+  });
+  await page.goto(origin);
+  await page.locator('.release-note').waitFor();
+  assert.equal(await page.locator('.startup-intro').count(),0);
+  await page.setViewportSize({width:390,height:844});
+  await shot('news');
+  await page.reload();
+  await page.locator('.journal-start').waitFor();
+  assert.equal(await page.locator('.release-note,.startup-intro').count(),0);
+  await page.goto(origin+'/treino?routineId='+encodeURIComponent(original.id));
+  await page.locator('[data-topic=sets]').waitFor();
+  await page.locator('[data-topic=sets]').scrollIntoViewIfNeeded();
+  await shot('workout-sets');
+  for (let i=0;i<4;i++) {
+    await button('Marcar série como feita').first().click();
+    await button('Pular descanso').waitFor();
+    if (!i) {
+      await page.locator('[data-topic=rest]').scrollIntoViewIfNeeded();
+      await shot('workout-rest');
+      await page.waitForFunction(() => localStorage.getItem('forja.guide.rest')==='1');
+      await page.evaluate(() => localStorage.setItem('forja.guide.news','0.6.0'));
+      await page.goto(origin);
+      await page.locator('.journal-start[href="/treino"]').waitFor();
+      assert.equal(await page.locator('.startup-intro,.release-note').count(),0);
+      await page.goto(origin+'/treino');
+      await button('Pular descanso').waitFor();
+    }
+    assert.equal(await page.locator('[data-topic=rest]').count(),0);
+    await button('Pular descanso').click();
+  }
+  await page.locator('[data-topic=finish]').waitFor();
+  await page.locator('.tg-ex-nav button').last().click();
+  await page.waitForURL('**/historico');
+  assert.equal((await rows(page,'workouts')).length,1);
+  await page.goto(origin);
+  await button('Fechar novidades').click();
+  await page.goto(origin+'/treino?routineId='+encodeURIComponent(copy.id));
+  await page.locator('.tg-sets').waitFor();
+  assert.equal(await page.locator('.learning-tip').count(),0);
+  assert.deepEqual(await rows(page,'routines'),saved);
+  console.log('Upgrade, active workout, first set, rest, finishing and subsequent workout OK');
   await page.close();
   console.log('Shortcuts, manual validation, scheduling, duplication and missing source OK');
 
+  // A timed first exercise has seconds instead of a weight field.
+  page = await newUser(320,640);
+  await button('Pular introdução').click();
+  await page.locator('.journal-start').waitFor();
+  const timed = (await rows(page,'exercises')).find(e=>e.mode==='time');
+  assert(timed);
+  await page.evaluate(exerciseId=>new Promise((resolve,reject)=>{
+    const q=indexedDB.open('forja');
+    q.onsuccess=()=>{
+      const db=q.result, tx=db.transaction('routines','readwrite');
+      tx.objectStore('routines').put({id:'timer-qa',name:'Tempo',categoryId:'gym',createdAt:1,updatedAt:1,
+        exercises:[{ exerciseId, sets:2, targetSec:30, restSec:90 }]});
+      tx.oncomplete=()=>{db.close();resolve()};
+      tx.onerror=()=>reject(tx.error);
+    };
+  }),timed.id);
+  await page.goto(origin+'/treino?routineId=timer-qa');
+  await page.locator('[data-topic=timer]').waitFor();
+  assert.equal(await page.locator('[data-topic=sets]').count(),0);
+  await button('Dispensar dicas do treino').click();
+  await page.reload();
+  await page.locator('.tg-sets').waitFor();
+  assert.equal(await page.locator('.learning-tip').count(),0);
+  console.log('Timed workout and persistent dismissal OK');
+  await page.close();
+
   page = await newUser(1366,820);
-  await page.locator('.intro-hide input').check();
+  assert.equal(await page.locator('.startup-intro input').count(),0);
   await page.locator('.intro-choices button').first().click();
   const plans = page.locator('.sp-plan-card');
   await plans.first().waitFor();

@@ -53,17 +53,19 @@ Use **Hoje → Criar perfil** ou **Perfil → Perfis de treino**. O perfil inici
 - Se um treino estiver aberto em outro perfil, use **Retomar treino**. Ao importar um backup, confira a origem, o destino e as chaves que serão sobrescritas. Arquivos antigos sem identificação exigem confirmação. Os identificadores ajudam a conferir a origem, mas não comprovam autenticidade.
 - Para distribuir uma compilação assinada, use o SignTool com um certificado de assinatura de código válido. Execute `scripts/sign-windows.ps1 -Stage App -Thumbprint <identificador>` no Windows sobre o pacote gerado, gere o instalador com `node scripts/windows-installer.mjs` e execute o mesmo script com `-Stage Installer`. A distribuição local sem certificado fica sem assinatura.
 
-## Como começar na 0.6.0
+## Primeiros passos na 0.6.1
 
-Em **Hoje → Guia do Forja**, faça o tour de cinco etapas. Ele mostra como separar casa e academia, montar uma rotina, organizar a semana, registrar uma sessão e conferir a evolução. Use **Avançar**, **Voltar**, as setas ou **Esc**. O tour não cria treinos nem usa a IA.
+As boas-vindas aparecem no primeiro acesso. Você pode iniciar o **tour de cinco etapas**, ir direto à criação de um treino ou pular. O Forja lembra sua escolha automaticamente. Quem atualiza vê apenas um aviso em **Hoje**, uma vez, quando estiver sem treino em andamento.
+
+Em **Hoje** ou **Perfil**, abra **Guia do Forja** para rever o tour. Use **Avançar**, **Voltar**, as setas ou **Esc**. O tour preserva os treinos e não envia pedidos à IA.
+
+No primeiro plano com IA, as dicas acompanham a escolha do local, dos dias e dos extras e a revisão da proposta. Ao treinar, aparecem junto das séries, do cronômetro e do descanso. O **×** dispensa as dicas daquele fluxo. Para vê-las de novo, use **Guia do Forja → Reativar dicas**. As preferências são locais e compartilhadas entre os perfis deste aparelho.
 
 - **Planos prontos** mostra quatro modelos. Confira os dias antes de aplicar. Por padrão, os dias já ocupados são preservados.
 - **Criar com IA** usa o provedor e o modelo que você conectar. Revise local, equipamentos, objetivo, duração e proposta antes de salvar. Se o tempo apertar, o assistente pode reduzir acessórios. Se os movimentos principais e os descansos não couberem, aumente a duração ou retire extras.
 - **Nova rotina** permite definir a carga alvo em kg e agendar nos dias livres. Deixe os dias em branco para salvar só na biblioteca.
 - **Duplicar rotina** abre uma cópia editável. As séries, metas e progressões são copiadas. Histórico, vínculo com o ciclo e agenda ficam na original.
 - **Importar plano** abre a importação de JSON com exemplo e prévia. Para arquivos exportados pelo Forja, use o link **Importar plano compartilhado pelo Forja**.
-
-A introdução pode ser pulada. Marque **Não mostrar a introdução novamente** para entrar direto no aplicativo. O guia continua disponível em **Hoje**.
 
 ## Progressão e ciclos na 0.5.1
 

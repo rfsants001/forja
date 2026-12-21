@@ -1,3 +1,5 @@
+import { FirstTip } from './Learning';
+import { dismissTips } from '../lib/onboarding';
 import { PlanWizard, VenueTiles } from './PlanWizard';
 import { readDraft, type PlanDraft } from '../lib/plan-draft';
 import { TrainingChoice, TrainingBadge } from './TrainingChoice';
@@ -714,6 +716,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
   },[serialized,step,draftId]);
   useEffect(()=>{
     if(!savedId&&!allSaved)return;
+    dismissTips('plan');
     setSavedDraft(undefined);
     try{localStorage.removeItem(draftId)}catch{/* Local storage may be disabled. */}
   },[savedId,allSaved,draftId]);
@@ -950,6 +953,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
         status={adviceError||error||(advising?(english?'Checking your schedule…':'Analisando sua semana…'):
           generatingDay?t('coach.generatingDay',[generatingDay.current,generatingDay.total]):busy?(english?'Working…':'Processando…'):undefined)}>
         {step===1&&<>
+          <FirstTip topic="venue" en={english} />
           <VenueTiles en={english} value={venue} choose={v=>{if(v!==venue){setVenue(v);setCustomId('');setSelectedCardioId('')}}}/>
           {venue==='home'?venueInfo:<div className="wizard-advice"><strong>{english?'Example rotation':'Exemplo de rotação'}</strong>
             <span>{english?'Machine press → barbell bench press → dumbbell bench press':'Supino na máquina → supino reto com barra → supino reto com halteres'}</span>
@@ -963,6 +967,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
         </>}
         {step===2&&<>{training}{weightInfo}</>}
         {step===3&&<>
+          <FirstTip topic="days" en={english} />
           {dayPicker}{durationField}
           {ask&&adviceInfo}
           {auto&&!model&&<p className="hint">{english?'No model connected. Continue manually.':'Sem modelo conectado. Continue no modo guiado.'}</p>}
@@ -992,6 +997,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
           {!single&&!manualDays&&stepsReview}
         </>}
         {step===5&&<>
+          {!single && strengthDays > 0 && <FirstTip topic="priorities" en={english} />}
           {venueInfo}{weeklyExtras}{cardioControls}{referencePicker}
           {single&&!!dayItems.length&&<p role="alert">{t('coach.selectOneDay')}</p>}
           {preferences}{training}
@@ -1042,6 +1048,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
       </section>}
       {mode !== 'port' && <form onSubmit={(event) => { event.preventDefault(); if (mode === 'reference') void generate(); }}>
         <fieldset className="coach-plan-inputs" disabled={busy}>
+          <FirstTip topic="venue" en={english} />
           {training}
           <div className="coach-plan-fields planner-grid">
             <label><span id="coach-venue-label">{t('coach.venue')}</span><select aria-labelledby="coach-venue-label" value={venue}
@@ -1139,6 +1146,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
 
       {result && (
         <div className="coach-proposal self-host-card">
+          {!step && !savedId && <FirstTip topic="review" en={english} />}
           <TrainingBadge entry={result}/>
           <h3>{result.name}</h3>
           <p>{result.summary}</p>
@@ -1200,6 +1208,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
 
       {planDays.length > 0 && (
         <div className="coach-proposal self-host-card week-review" aria-busy={busy}>
+          {!step && ready && !allSaved && <FirstTip topic="review" en={english} />}
           <aside className="review-summary">
             <div className="review-heading">
               <strong>{english?'Review week':'Revisar semana'}</strong>

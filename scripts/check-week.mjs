@@ -54,7 +54,6 @@ async function open(page, path = '/perfil') {
   const skip = page.getByRole('button', { name: 'Pular introdução', exact: true });
   await Promise.race([skip.waitFor(), page.locator('.app-navigation').waitFor()]);
   if (await skip.isVisible()) {
-    await page.getByRole('checkbox', { name: 'Não mostrar a introdução novamente', exact: true }).check();
     await skip.click();
   }
   await page.locator('.app-navigation').waitFor();
@@ -284,6 +283,7 @@ try{
   await page.locator('.journal-session').waitFor();
   const gym=await switcher.inputValue();
   assert.match(gym,/^[0-9a-f]{32}$/);
+  assert.equal(await page.locator('.startup-intro,.release-note').count(),0);
   assert.equal(await page.locator('.forge-stamp').count(),0);
   await page.reload();
   await page.locator('.journal-session').waitFor();
@@ -291,6 +291,7 @@ try{
   await page.goto(origin+'/perfil/assistente');
   await page.locator('.wizard-advanced>summary').click();
   assert.equal(await page.locator('select[aria-labelledby=coach-venue-label]').inputValue(),'gym');
+  assert.equal(await page.locator('[data-topic=venue]').count(),0);
   if(preset&&abs) {
     await page.locator('.plan-policy summary').last().click();
     assert.equal(await page.getByRole('checkbox',{name:/nomes, pesos/}).isChecked(),false);
@@ -332,6 +333,7 @@ try{
   await page.getByRole('button',{name:'Arquivar Academia Centro'}).click();
   await page.getByRole('button',{name:'Restaurar',exact:true}).first().click();
   await page.getByRole('button',{name:'Arquivar Academia Centro'}).waitFor();
+  assert.equal(await page.locator('.startup-intro,.release-note').count(),0);
   console.log('Training profiles: creation, reload, gym venue, rename, switching, archive, restore: OK');
   await page.goto(origin+'/treino?routineId='+encodeURIComponent(routines[0].id));
   await page.locator('.tg-set-row').first().waitFor();

@@ -32,7 +32,6 @@ async function open(page, path = '/perfil') {
   const skip = page.getByRole('button', { name: 'Pular introdução', exact: true });
   await Promise.race([skip.waitFor(), page.locator('.app-navigation').waitFor()]);
   if (await skip.isVisible()) {
-    await page.getByRole('checkbox', { name: 'Não mostrar a introdução novamente', exact: true }).check();
     await skip.click();
   }
   await page.locator('.app-navigation').waitFor();
