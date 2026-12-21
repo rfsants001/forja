@@ -115,6 +115,7 @@ try {
   await click(p,'.app-navigation a[href="/perfil"]');
   await p.locator('#profile-updates').waitFor();
   assert.equal(await p.locator('#profile-updates input:checked').count(), 3);
+  assert.ok(await p.locator('#profile-updates input').first().evaluate(el=>el.offsetWidth>=38));
   if (process.env.FORJA_QA_ARTIFACTS) {
     await p.locator('#profile-updates').evaluate(el=>el.scrollIntoView({behavior:'instant'}));
     await sleep(700);

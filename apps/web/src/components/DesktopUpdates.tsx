@@ -96,7 +96,7 @@ function Offer({ state: s, en, notice = false }: { state: State; en: boolean; no
       {notice && s.phase !== 'downloading' && <button className="update-link" onClick={() => void api.later()}>
         {en ? 'Later' : 'Mais tarde'}</button>}
     </div>
-    {open && <p className="update-notes">{m.notes}</p>}
+    {open && <p className="update-notes">{m.notes.replace(/^#{1,4} +/gm, '').replace(/^- /gm, '• ')}</p>}
   </div>;
 }
 

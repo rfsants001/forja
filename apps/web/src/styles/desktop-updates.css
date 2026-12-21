@@ -15,8 +15,8 @@
 .desktop-updates .update-error { color: var(--danger); }
 .desktop-updates .update-success { display: flex; align-items: center; gap: 6px; color: var(--ok); }
 .desktop-updates .update-option { border-bottom: 1px solid var(--border-soft); min-height: 46px; padding: 8px 0; cursor: pointer; }
-.desktop-updates .update-option input {
-  flex: none; appearance: none; width: 40px; min-height: 24px; height: 24px; margin: 0;
+.desktop-updates .update-option input[role=switch] {
+  flex: none; appearance: none; inline-size: 40px; block-size: 24px; margin: 0;
   cursor: pointer; border-radius: 14px; border: 1px solid var(--control-border);
   background: var(--surface-2); padding: 3px; transition: background .18s ease;
 }
@@ -27,6 +27,11 @@
 .desktop-updates .update-option input:checked { background: var(--accent); }
 .desktop-updates .update-option input:checked::before { transform: translateX(16px); background: #21170f; }
 .desktop-updates .update-option input:disabled { cursor: wait; opacity: .65; }
+.desktop-updates .update-option input:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+@media (forced-colors: active) {
+  .desktop-updates .update-option input[role=switch] { appearance: auto; inline-size: 24px; }
+  .desktop-updates .update-option input::before { display: none; }
+}
 .update-offer {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
   gap: 10px 20px; border-inline-start: 3px solid var(--accent); border-radius: var(--r-sm);
