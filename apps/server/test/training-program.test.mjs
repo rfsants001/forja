@@ -20,7 +20,7 @@ const { createRequire } = await import('node:module');
 const dataset = createRequire(import.meta.url)('../../web/src/data/exercises.generated.json');
 const fullCatalog = [...catalog, ...dataset];
 
-import { trainingRoles,roleFocus,adaptation,summarizeTraining } from '../../../packages/core/src/training.ts';
+import { trainingGoals,trainingRoles,roleFocus,adaptation,summarizeTraining } from '../../../packages/core/src/training.ts';
 import { checkedPerformance } from '../src/training-program.mjs';
 function request(goal,role,venue='home',trainingLevel='advanced'){
   const available=eligiblePlanExercises(fullCatalog,inventory,'full',venue==='home',venue,trainingLevel)
@@ -187,4 +187,55 @@ test('advice accepts only supported schedules and explicit context',async()=>{
   await assert.rejects(coach.advice({...good,model:'fixture',days:[1,1]}),{code:'INVALID_DATA'});
   answer.split='unavailable';
   await assert.rejects(coach.advice({...good,model:'fixture'}),{code:'INVALID_PROVIDER_RESPONSE'});
+});
+
+test('short sessions cover all goals, roles, levels, locations and six durations', async () => {
+  const coach = fixture();
+  let checked = 0;
+  for (const venue of ['home','gym']) for (const level of ['beginner','intermediate','advanced']) {
+    for (const role of trainingRoles) {
+      const payload = request('strength', role, venue, level);
+      const allowed = new Set(payload.exercises.map(e => e.id));
+      for (const goal of trainingGoals) for (const minutes of [15,20,30,45,60,90]) {
+        const minimum = goal === 'weight-loss' ? 30 : 20;
+        const context = [venue, level, role, goal, minutes].join('/');
+        const body = { ...payload, goal, minutes, fitDuration: true, week: { ...payload.week, days: 1 },
+          cardioCandidates: [{id:'walk', name:'Caminhada'}] };
+        checked++;
+        if (minutes < minimum) {
+          await assert.rejects(coach.plan(body), {code:'SESSION_DURATION_TOO_SHORT'}, context);
+          continue;
+        }
+        const result = await coach.plan(body);
+        assert(result.estimatedMinutes <= minutes && result.estimatedMinutes > 0, context);
+        const moves = result.exercises;
+        assert(moves.length >= 3, context);
+        assert.equal(new Set(moves.map(e => e.exerciseId)).size, moves.length, context);
+        for (const move of moves) {
+          assert(allowed.has(move.exerciseId), context);
+          assert(move.sets >= 2 && move.sets <= 4 && move.restSec >= 60, context);
+          assert(move.reps >= 4 && move.reps <= 20, context);
+        }
+        assert.equal(result.cardio?.exerciseId, goal === 'weight-loss' ? 'walk' : undefined, context);
+        if (role === 'full') {
+          const families = moves.map(e => payload.exercises.find(m => m.id === e.exerciseId).family);
+          for (const choices of [['squat','lunge','hinge','leg-press','hip-extension'],
+            ['chest-press','overhead-press'], ['row','vertical-pull']]) {
+            assert(families.some(family => choices.includes(family)), context);
+          }
+        }
+      }
+    }
+  }
+  assert.equal(checked, 1296);
+});
+
+test('time fitting never silently discards pinned movements', async () => {
+  const body = request('muscle','full');
+  const coach = fixture();
+  const initial = await coach.plan({...body,minutes:90});
+  const pins = initial.exercises.map(e => e.exerciseId);
+  await assert.rejects(coach.plan({...body, minutes:20, pins, fitDuration:true}),
+    {code:'SESSION_DURATION_TOO_SHORT'});
+  await assert.rejects(coach.plan({...body,fitDuration:'yes'}),{code:'INVALID_DATA'});
 });

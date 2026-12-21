@@ -9,16 +9,17 @@ interface Props {
   onToggle: (day: Weekday) => void;
   labelledBy: string;
   disabled?: boolean;
+  unavailable?: ReadonlySet<Weekday>;
 }
 
 /** Toggle buttons keep the whole day tappable, without nesting a checkbox in a grid label. */
-export function WeekdayPicker({ selected, onToggle, labelledBy, disabled }: Props) {
+export function WeekdayPicker({ selected, onToggle, labelledBy, disabled, unavailable }: Props) {
   const t = useT();
   return (
     <div className="coach-day-picker" role="group" aria-labelledby={labelledBy}>
       {weekdayOrder.map((day) => (
         <button key={day} className="coach-day-toggle" type="button"
-          disabled={disabled} aria-label={t('wd.full.' + day)} aria-pressed={selected.has(day)}
+          disabled={disabled || unavailable?.has(day)} aria-label={t('wd.full.' + day)} aria-pressed={selected.has(day)}
           onClick={() => onToggle(day)}>
           <span>{t('wd.short.' + day)}</span>
           <span className="coach-day-indicator" aria-hidden="true">

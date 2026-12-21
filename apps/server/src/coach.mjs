@@ -1,6 +1,6 @@
 import { rotateGymSession } from './gym-rotation.mjs';
 import { trainingGoals, goalRanges } from '../../../packages/core/src/training.ts';
-import { checkedPerformance, programPrompt, prescribe, structuredGoal } from './training-program.mjs';
+import { checkedPerformance, programPrompt, prescribe, sessionAnchors, structuredGoal } from './training-program.mjs';
 import { balancedBlocks, frequentHypertrophy, fullBodyBlock } from './full-body.mjs';
 import { ApiError, assert } from './storage.mjs';
 import { distributeWeek, distinguishPrescription, exerciseIdentity, programWeek, weekInput } from './week-programming.mjs';
@@ -133,6 +133,7 @@ function referenceInput(reference) {
 }
 
 function planInput(body) {
+  assert(body.fitDuration === undefined || typeof body.fitDuration === 'boolean');
   assert(goals.has(body.goal) && focuses.has(body.focus) && integer(body.minutes, 15, 90));
   assert(body.trainingLevel === undefined || (typeof body.trainingLevel === 'string' && Object.hasOwn(levelCounts, body.trainingLevel)));
   assert(body.trainingLevel === undefined || body.venue);
@@ -160,7 +161,7 @@ function planInput(body) {
     ...(body.goal === 'weight-loss' ? cardioPlanInput(body) : {}) };
 }
 
-function fitSession(exercises, minutes, minimumSets = 1, catalog = new Map()) {
+function estimateSession(exercises, minutes, minimumSets, catalog) {
   // Estimate both sides when explicit, and allow rest between exercises as well as sets.
   const seconds = () => 300 + exercises.reduce((total, exercise, index) =>
     total + exercise.sets * exercise.reps * 3 * (catalog.has(exercise.exerciseId) && isUnilateralMovement(catalog.get(exercise.exerciseId)) ? 2 : 1)
@@ -170,8 +171,36 @@ function fitSession(exercises, minutes, minimumSets = 1, catalog = new Map()) {
     if (!exercise) break;
     exercise.sets--;
   }
-  assert(seconds() <= minutes * 60, 'SESSION_DURATION_TOO_SHORT', 422);
   return Math.ceil(seconds() / 60);
+}
+
+function fitSession(exercises, minutes, minimumSets = 1, catalog = new Map()) {
+  const estimate = estimateSession(exercises, minutes, minimumSets, catalog);
+  assert(estimate <= minutes, 'SESSION_DURATION_TOO_SHORT', 422);
+  return estimate;
+}
+
+// For time-limited plans try the complete prescription first. Trim only optional
+// movements, keeping two working sets (unless recovery calls for less) and all rests.
+function fitLevel(entries, minutes, catalog, input, minReps) {
+  const { keep } = sessionAnchors(entries, input.week.role,
+    entry => catalog.get(entry.exerciseId).family, entry => input.pins?.includes(entry.exerciseId));
+  for (;;) {
+    const trial = entries.map(entry => ({...entry}));
+    let duration = estimateSession(trial, minutes, 2, catalog);
+    // Try fewer reps within the goal range before dropping a movement.
+    if (duration > minutes) {
+      for (const entry of trial) entry.reps = Math.min(entry.reps, Math.max(minReps, 8));
+      duration = estimateSession(trial, minutes, 2, catalog);
+    }
+    if (duration <= minutes) {
+      entries.splice(0, entries.length, ...trial);
+      return duration;
+    }
+    const remove = entries.findLastIndex(entry => !keep.has(entry));
+    assert(entries.length > 3 && remove >= 0, 'SESSION_DURATION_TOO_SHORT', 422);
+    entries.splice(remove, 1);
+  }
 }
 
 function completeLevel(exercises, candidates, count, baseline) {
@@ -349,8 +378,9 @@ export function createCoach(provider) {
     }
     const targeted=structuredGoal(input.goal)&&!!input.trainingLevel;
     const count=levelCounts[input.trainingLevel];
-    const exerciseCount=targeted?Math.min(count,new Set(input.exercises.map(exerciseIdentity)).size):count;
-    if(targeted)assert(exerciseCount>=3,'PLAN_EXERCISE_COUNT_UNAVAILABLE',422);
+    const flexible = targeted || (body.fitDuration && input.trainingLevel && input.week);
+    const exerciseCount=flexible?Math.min(count,new Set(input.exercises.map(exerciseIdentity)).size):count;
+    if(flexible)assert(exerciseCount>=3,'PLAN_EXERCISE_COUNT_UNAVAILABLE',422);
     const block=frequentHypertrophy(input);
     if(body.rotation!==undefined)return rotation(body,input,exerciseCount,signal);
     if (exerciseCount&&!block) assert(new Set(input.exercises.map(exerciseIdentity)).size >= exerciseCount,
@@ -518,9 +548,13 @@ export function createCoach(provider) {
     const cardioSlot = withCardio ? cardioMinutes + 1 : 0;
     distributeWeek(exercises,input,minReps,maxReps);
     const estimatedMinutes = distinguishPrescription(exercises, input, minReps, maxReps,
-      (entries) => fitSession(entries, input.minutes - cardioSlot, exerciseCount && !exercises.some(e=>e.sets===1) ? 2 : 1, permitted)) + cardioSlot;
+      (entries) => body.fitDuration && input.trainingLevel && input.week
+        ? fitLevel(entries, input.minutes - cardioSlot, permitted, input, minReps)
+        : fitSession(entries, input.minutes - cardioSlot, exerciseCount && !exercises.some(e=>e.sets===1) ? 2 : 1, permitted)) + cardioSlot;
     const week = programmed.week ? { week: programmed.week } : {};
-    const summary = finalPlanSummary(input, exercises, programmed.week, english);
+    const shortened = exerciseCount && exercises.length < exerciseCount;
+    const summary = finalPlanSummary(input, exercises, programmed.week, english) + (shortened
+      ? (english ? ' Optional movements were removed to fit your time limit.' : 'Reduzimos os exercícios acessórios para caber no tempo escolhido.') : '');
     const comparison = referenceComparison(input, exercises);
     if (!withCardio) return { name, summary, exercises, estimatedMinutes, ...week, ...comparison };
     const cardio = input.cardioCandidates.find(({ id }) => id === result.cardioExerciseId) ?? input.cardioCandidates[0];

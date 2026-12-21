@@ -4,7 +4,7 @@ import { useT } from '../lib/i18n';
 import '../styles/setup.css';
 import { useEffect, useRef, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Plus,
@@ -20,7 +20,10 @@ import {
 import type { RoutineExercise, ProgressionPolicy, ExerciseMode, MuscleGroup, Exercise, WorkoutLog } from '@forja/core';
 import { estimate1RM, isCounterweight } from '@forja/core';
 import { db } from '../db/db';
-import { upsertRoutine, deleteRoutine } from '../db/repo';
+import { deleteRoutine } from '../db/repo';
+import { saveManualRoutine } from '../lib/manual-routine';
+import { WeekdayPicker } from '../components/WeekdayPicker';
+import type { Weekday } from '@forja/core';
 import { UiError } from '../lib/ui-error';
 import {
   PROGRESSION_OPTIONS,
@@ -185,7 +188,12 @@ function ExPicker({ onSelect, onClose }: ExPickerProps) {
               onClick={() => { onSelect(ex.id); onClose(); }}
               role="button"
               tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter') { onSelect(ex.id); onClose(); } }}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                onSelect(ex.id);
+                onClose();
+              }}
             >
               {/* G1: miniatura da demo */}
               <Media exerciseId={ex.id} demo={ex.demo} name={ex.name} size="sm" staticOnly />
@@ -326,7 +334,7 @@ function RexRow({
               value={rex.targetSec ?? ''}
               onChange={(e) =>
                 onChange(rex._key, {
-                  targetSec: e.target.value === '' ? undefined : parseInt(e.target.value, 10),
+                  targetSec: e.target.value === '' ? undefined : e.target.valueAsNumber,
                 })
               }
             />
@@ -344,7 +352,7 @@ function RexRow({
                 value={rex.targetSec ?? ''}
                 onChange={(e) =>
                   onChange(rex._key, {
-                    targetSec: e.target.value === '' ? undefined : parseInt(e.target.value, 10),
+                    targetSec: e.target.value === '' ? undefined : e.target.valueAsNumber,
                   })
                 }
               />
@@ -392,11 +400,20 @@ function RexRow({
             value={rex.restSec ?? ''}
             onChange={(e) =>
               onChange(rex._key, {
-                restSec: e.target.value === '' ? undefined : parseInt(e.target.value, 10),
+                restSec: e.target.value === '' ? undefined : e.target.valueAsNumber,
               })
             }
           />
         </div>
+
+        {mode === 'reps' && (
+          <div className="field">
+            <label htmlFor={`rex-weight-${rex._key}`}>{document.documentElement.lang === 'en' ? 'Target load (kg)' : 'Carga alvo (kg)'}</label>
+            <input id={`rex-weight-${rex._key}`} type="number" inputMode="decimal" min={0} step="any"
+              placeholder={t("re.phOptional")} value={rex.targetWeightKg ?? ''}
+              onChange={e => onChange(rex._key, { targetWeightKg: e.target.value === '' ? undefined : e.target.valueAsNumber })} />
+          </div>
+        )}
 
         {/* Incremento — só para reps */}
         {mode === 'reps' && (
@@ -515,9 +532,24 @@ function RexRow({
 // ---------------------------------------------------------------------------
 
 export function RotinaEditor() {
-  const t = useT();
   const { id } = useParams<{ id: string }>();
+  const [search] = useSearchParams();
   const isNew = id === 'nova' || id === undefined;
+  const source = isNew ? search.get('copiar') : id;
+  return <RoutineForm key={JSON.stringify([isNew, source])} isNew={isNew} source={source ?? null} />;
+}
+
+function RoutineForm({ isNew, source }: { isNew: boolean; source: string | null }) {
+  const t = useT();
+  const en = document.documentElement.lang === 'en';
+  const id = isNew ? undefined : source ?? undefined;
+  const copying = isNew && source !== null;
+  const [ready, setReady] = useState(source === null);
+  const [venue, setVenue] = useState<'home' | 'gym'>();
+  const [days, setDays] = useState(new Set<Weekday>());
+  const plan = useLiveQuery(() => db.weekPlan.toArray(), []);
+  const occupied = new Set((plan ?? []).filter(row => row.routineId).map(row => row.weekday));
+  const conflict = [...days].some(day => occupied.has(day));
   const navigate = useNavigate();
 
   const categories = useLiveQuery(() => db.categories.orderBy('order').toArray(), []);
@@ -547,27 +579,31 @@ export function RotinaEditor() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // Carrega a rotina ao montar (se edição)
   useEffect(() => {
-    if (isNew) return;
-    void db.routines.get(id ?? '').then((r) => {
-      if (r === undefined) {
-        navigate('/treinos', { replace: true });
+    if (source === null) return;
+    let cancelled = false;
+    void db.routines.get(source).then(r => {
+      if (cancelled) return;
+      if (!r) {
+        setSaveError(t('ui.routineGone'));
         return;
       }
-      setName(r.name);
-      setTrainingGoal(r.trainingGoal??'');
-      setTrainingRole(r.trainingRole??'full');
+      setName(copying ? (en ? 'Copy of ' : 'Cópia de ') + r.name : r.name);
+      setVenue(r.trainingVenue);
+      setTrainingGoal(r.trainingGoal ?? '');
+      setTrainingRole(r.trainingRole ?? 'full');
       setCategoryId(r.categoryId);
       setNote(r.note ?? '');
-      setRexList(r.exercises.map((rex) => ({ ...rex, _key: newKey() })));
-    });
-  }, [id, isNew, navigate]);
+      setRexList(r.exercises.map(rex => ({ ...rex, _key: newKey() })));
+      setReady(true);
+    }).catch(() => { if (!cancelled) setSaveError(t('ui.routineGone')); });
+    return () => { cancelled = true; };
+  }, [source, copying, en]);
 
-  // Primeira categoria disponível como default
+  // Mesmo padrão usado pelo assistente. Preserve a categoria ao editar ou copiar.
   useEffect(() => {
     if (categoryId === '' && (categories ?? []).length > 0) {
-      const first = categories?.[0];
+      const first = categories?.find(c => c.slug === 'musculacao') ?? categories?.[0];
       if (first !== undefined) setCategoryId(first.id);
     }
   }, [categories, categoryId]);
@@ -596,7 +632,7 @@ export function RotinaEditor() {
       _key: newKey(),
       exerciseId,
       sets: 3,
-      targetReps: '8–12',
+      ...(exerciseMap.get(exerciseId)?.mode === 'reps' ? { targetReps: '8–12' } : {}),
       restSec: 90,
       progression: 'off',
     };
@@ -730,6 +766,10 @@ export function RotinaEditor() {
   async function handleSave() {
     const trimmed = name.trim();
     if (saving) return;
+    if (conflict) {
+      setSaveError(t('manual.dayTaken'));
+      return;
+    }
     if (!canSave) {
       setSaveError(!trimmed ? t('ui.enterRoutineName') : !categoryId ? t('ui.chooseCategory')
         : rexList.length === 0 ? t('ui.routineNeedsExercise')
@@ -742,19 +782,17 @@ export function RotinaEditor() {
     try {
       // Strip _key antes de persistir
       const exs: RoutineExercise[] = rexList.map(({ _key: _k, ...rest }) => rest);
-      await upsertRoutine({
-        ...(isNew ? {} : { id }),
+      await saveManualRoutine({
+        ...(isNew ? { order: 0, trainingVenue: venue } : { id }),
         name: trimmed,
         categoryId,
         trainingGoal:trainingGoal||undefined,trainingRole:trainingGoal?trainingRole:undefined,
         note: note.trim() || undefined,
         exercises: exs,
-        order: 0,
-      }, { mustExist: !isNew });
-      navigate('/treinos');
+      }, days);
+      navigate(days.size ? '/treinos#agenda' : '/treinos');
     } catch (error) {
-      setSaveError(error instanceof UiError && error.key === 'ui.routineGone'
-        ? t('ui.routineGone') : t('ui.saveRoutineFailed'));
+      setSaveError(error instanceof UiError ? t(error.key) : t('ui.saveRoutineFailed'));
     } finally {
       setSaving(false);
     }
@@ -784,6 +822,10 @@ export function RotinaEditor() {
   const canSave = name.trim().length > 0 && categoryId !== '' && validExercises;
   const canGroup = selectedKeys.size >= 2;
 
+  if (!ready) return saveError
+    ? <div className="card"><p role="alert">{saveError}</p><button className="btn" onClick={() => navigate('/treinos')}>{t('re.back')}</button></div>
+    : <p role="status">{t('hist.loading')}</p>;
+
   return (
     <>
       {/* Topbar */}
@@ -797,7 +839,7 @@ export function RotinaEditor() {
           <ArrowLeft size={18} />
         </button>
         <div className="brand" style={{ flex: 1 }}>
-          <h1>{isNew ? t("re.newRoutine") : t("re.editRoutine")}</h1>
+          <h1>{copying ? (en ? 'Duplicate routine' : 'Duplicar rotina') : isNew ? t("re.newRoutine") : t("re.editRoutine")}</h1>
         </div>
         <button
           className="btn"
@@ -811,6 +853,9 @@ export function RotinaEditor() {
       </div>
 
       {saveError && <p className="feedback error routine-save-error" role="alert">{saveError}</p>}
+      {copying && <p className="hint copy-hint">{en
+        ? 'Edit this copy before saving. The original routine and its schedule stay unchanged.'
+        : 'Edite a cópia antes de salvar. A rotina original e seus dias continuam como estão.'}</p>}
       <form id="routine-form" className="routine-editor-layout" onSubmit={(event) => {
         event.preventDefault();
         void handleSave();
@@ -878,6 +923,22 @@ export function RotinaEditor() {
         </div>
       </div>
 
+      {isNew && <div className="card routine-days">
+        <h2 className="panel-title" id="routine-days">{en ? 'Schedule · optional' : 'Agendar · opcional'}</h2>
+        <p className="hint">{en ? 'Choose free days to repeat each week, or save without scheduling.'
+          : 'Escolha dias livres para repetir toda semana ou salve sem agendar.'}</p>
+        <WeekdayPicker selected={days} labelledBy="routine-days" disabled={saving || !plan}
+          unavailable={new Set([...occupied].filter(day => !days.has(day)))}
+          onToggle={day => {
+            const next = new Set(days);
+            if (next.has(day)) next.delete(day); else next.add(day);
+            setDays(next);
+            setSaveError('');
+          }} />
+        {occupied.size > 0 && <p className="hint">{en ? 'Unavailable days already have a routine.' : 'Dias bloqueados já têm uma rotina.'}</p>}
+        {conflict && <p className="feedback error" role="alert">{t('manual.dayTaken')}</p>}
+      </div>}
+
       {/* G7: preview muscular da rotina */}
       {hasAnyVolume && (
         <div className="card muscle-preview-card">
@@ -914,7 +975,10 @@ export function RotinaEditor() {
       <div className="rex-list">
         {rexList.map((rex, i) => {
           const info = exerciseMap.get(rex.exerciseId);
-          if (info === undefined) return null;
+          if (!info) return exercises ? <div className="card" key={rex._key}>
+            <p role="alert">{en ? 'Exercise unavailable' : 'Exercício indisponível'}</p>
+            <button type="button" className="btn ghost" onClick={() => removeRex(rex._key)}>{en ? 'Remove' : 'Remover'}</button>
+          </div> : null;
           return (
             <RexRow
               key={rex._key}

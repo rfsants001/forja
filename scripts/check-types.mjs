@@ -98,7 +98,18 @@ try{
     await proposal.locator('h3').first().waitFor();
     assert.equal(calls.at(-1).goal,await goal.inputValue());
   };
-  for(const g of ['hybrid','endurance','strength']){
+  const duration=page.locator('[aria-labelledby=coach-duration-label]');
+  await duration.fill('15');
+  await generate.click();
+  await page.getByRole('button',{name:'Aumentar para 30 min',exact:true}).click();
+  assert.equal(await duration.inputValue(),'30');
+  assert.equal(await proposal.count(),0);
+  await goal.selectOption('muscle');
+  await duration.fill('20');
+  await create();
+  assert.equal(await page.locator('[aria-labelledby=coach-level-label]').inputValue(),'advanced');
+  await duration.fill('60');
+  for(const g of ['muscle','general','weight-loss','hybrid','endurance','strength']){
     await goal.selectOption(g);
     for(let i=0;i<roles.length;i++){
       await choices.nth(i).click();
@@ -181,7 +192,7 @@ try{
   await proposal.locator('.self-host-actions button:enabled').last().waitFor();
   assert.deepEqual(calls.slice(-5).map(c=>c.role),['push','pull','legs','upper','lower']);
   assert.deepEqual(errors,[]);
-  console.log(calls.length,'requests OK, 18 type/role pairs, save, editor, guided, history, opt-in, local progression and consolidation, reset, 6x full body and 5-day split');
+  console.log(calls.length,'requests OK, 36 type/role pairs, short session and explicit refusal, save, editor, guided, history, opt-in, local progression and consolidation, reset, 6x full body and 5-day split');
 }catch(e){
   await page?.screenshot({path:join(artifacts,'types-failure.png')}).catch(()=>null);
   console.error('Calls',calls,await page?.locator('body').innerText().then(t=>t.slice(-510)).catch(()=>null));

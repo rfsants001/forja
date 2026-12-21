@@ -1,5 +1,6 @@
 html .app dialog.portable-dialog { max-width: 760px; background: var(--surface); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 16px 100px; }
-.portable-import { display: grid; gap: 12px; min-width: 0; }
+.wizard-advanced, .portable-import > * { min-width: 0; }
+.portable-import { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 .portable-file { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--control-border); background: var(--surface-2); border-radius: var(--r-sm); }
 .portable-file > svg { color: var(--accent); flex-shrink: 0; }
 .portable-file > div { display: grid; gap: 3px; flex: 1; min-width: 0; }
@@ -10,7 +11,7 @@ html .app .portable-dialog .form-dialog-heading h2 { font-size: 22px; line-heigh
 .portable-format { font-size: 13px; }
 .portable-format summary { font-weight: 600; cursor: pointer; padding: 5px 0; min-height: 36px; }
 .portable-format p { margin: 8px 0; color: var(--text-2); line-height: 1.6; }
-.portable-format pre { background: var(--bg-2); border: 1px solid var(--border-soft); border-radius: var(--r-sm); padding: 12px; margin-block: 12px; max-height: 230px; overflow: auto; font: 12px/1.6 ui-monospace, monospace; }
+.portable-format pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg-2); border: 1px solid var(--border-soft); border-radius: var(--r-sm); padding: 12px; margin-block: 12px; max-height: 230px; overflow: auto; font: 12px/1.6 ui-monospace, monospace; }
 .portable-section-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; }
 .portable-section-heading h3, .portable-schedule legend { font: 650 14px/1.4 var(--font-body); }
 .portable-routines { border-block: 1px solid var(--border); }

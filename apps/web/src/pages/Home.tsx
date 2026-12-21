@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import { OpenGuide } from '../components/AppStartup';
 import { TrainingBadge } from '../components/TrainingChoice';
 import { buildActiveExercise, completedPlan, progressionHistory } from '../lib/session-target';
 import { cycleStatus, recentWork, stageText, sessionStage } from '../lib/training-cycle';
@@ -6,7 +8,7 @@ import { OfflinePanel } from '../components/OfflinePanel';
 import { LoadTrend } from '../components/LoadTrend';
 import { useT } from '../lib/i18n';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowDownToLine, ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronRight, Dumbbell, Play, Plus } from 'lucide-react';
+import { ArrowDownToLine, ArrowRight, ArrowUpRight, CalendarDays, Check, Compass, ChevronRight, Dumbbell, Play, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { muscleLabelI18n } from '../lib/labels';
 import { addDays, compareWorkouts, computeStreak, effectiveRoutine, fromISO, startOfWeek, toISO } from '@forja/core';
@@ -82,6 +84,7 @@ export function Home() {
   const planned=dashboard?.week.filter(day=>day.routine?.exercises.length)??[];
   const hit=planned.filter(day=>day.completed).length;
   const en=dashboard?.lang==='en';
+  const openGuide = useContext(OpenGuide);
 
   return (
     <div className="journal">
@@ -90,7 +93,10 @@ export function Home() {
           <p className="journal-date"><CalendarDays size={15} aria-hidden /> <time dateTime={today}>{dateLong.format(date)}</time></p>
           <h1>{t('locale.home')}</h1>
         </div>
-        <Link className="btn ghost journal-plan" to="/treinos">{t("ui.planWorkout")} <ArrowUpRight size={17} aria-hidden /></Link>
+        <div className="journal-tools">
+          <button className="guide-trigger" onClick={openGuide}><Compass size={17} aria-hidden />{en ? 'Forja guide' : 'Guia do Forja'}</button>
+          <Link className="btn ghost journal-plan" to="/treinos">{t("ui.planWorkout")} <ArrowUpRight size={17} aria-hidden /></Link>
+        </div>
       </header>
 
       <TrainingProfiles compact settings={dashboard?.settings}/>

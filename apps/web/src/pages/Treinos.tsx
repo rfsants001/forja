@@ -5,7 +5,7 @@ import '../styles/setup.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { Plus, Dumbbell, CalendarDays, Library, Sparkles, X, Trash2 } from 'lucide-react';
+import { Plus, Dumbbell, CalendarDays, FileInput, CopyPlus, Sparkles, X, Trash2 } from 'lucide-react';
 import { fromISO, toISO } from '@forja/core';
 import type { Routine, Weekday } from '@forja/core';
 import { db } from '../db/db';
@@ -226,6 +226,11 @@ function RoutineRow({ routine, color, activeId, onDelete }: {
           {resume ? t("ui.continue") : t("ui.trainNow")}
         </Link>
       )}
+      <Link className="icon-btn routine-copy" to={'/treinos/rotina/nova?copiar=' + encodeURIComponent(routine.id)}
+        title={document.documentElement.lang === 'en' ? 'Duplicate routine' : 'Duplicar rotina'}
+        aria-label={(document.documentElement.lang === 'en' ? 'Duplicate routine ' : 'Duplicar rotina ') + routine.name}>
+        <CopyPlus size={18} aria-hidden />
+      </Link>
       <button type="button" className="icon-btn routine-delete" aria-label={t('tr.deleteRoutineAria', [routine.name])}
         title={t("re.deleteRoutine")} onClick={onDelete}><Trash2 size={16} aria-hidden="true" /></button>
     </div>
@@ -403,34 +408,17 @@ export function Treinos() {
         <StarterPlansSheet onClose={() => setShowStarterPlans(false)} />
       )}
 
-      {/* Topbar */}
-      <div className="topbar">
-        <div className="brand">
-          <h1>{t("workouts.title")}</h1>
-        </div>
-        <div className="page-actions">
+      <div className="topbar workout-header">
+        <div className="brand"><h1>{t("workouts.title")}</h1></div>
+        <div className="workout-tools" role="group" aria-label={settings?.lang === 'en' ? 'Create a workout' : 'Criar treino'}>
+          <button className="btn ghost" onClick={() => setShowStarterPlans(true)}>
+            <CalendarDays size={17} aria-hidden />{t("workouts.starterPlans")}</button>
           <Link className="btn ghost" to="/perfil/assistente#montar-treino">
-            <Sparkles size={16} aria-hidden />{t('coach.planTitle')}
-          </Link>
-          <button
-            className="btn ghost"
-            style={{ padding: '10px 14px', fontSize: 13 }}
-            onClick={() => setShowStarterPlans(true)}
-            title={t("workouts.starterPlans")}
-          >
-            <Sparkles size={16} strokeWidth={2.2} aria-hidden />{t("workouts.starterPlans")}</button>
-          <Link
-            to="/exercicios"
-            className="btn ghost"
-            style={{ padding: '10px 14px', fontSize: 13 }}
-          >
-            <Library size={16} strokeWidth={2.4} />{t("workouts.exercises")}</Link>
-          <Link
-            to="/treinos/rotina/nova"
-            className="btn"
-            style={{ padding: '10px 16px', fontSize: 13 }}
-          >
-            <Plus size={16} strokeWidth={2.8} />{t("workouts.newRoutine")}</Link>
+            <Sparkles size={17} aria-hidden />{settings?.lang === 'en' ? 'Create with AI' : 'Criar com IA'}</Link>
+          <Link className="btn ghost" to="/perfil/assistente?modo=port#montar-treino">
+            <FileInput size={17} aria-hidden />{settings?.lang === 'en' ? 'Import plan' : 'Importar plano'}</Link>
+          <Link className="btn" to="/treinos/rotina/nova">
+            <Plus size={17} aria-hidden />{t("workouts.newRoutine")}</Link>
         </div>
       </div>
 
@@ -447,20 +435,9 @@ export function Treinos() {
           <div className="empty">
             <Dumbbell size={40} strokeWidth={1.6} style={{ opacity: 0.4 }} />
             <p style={{ marginTop: 12 }}>{t("workouts.noRoutines")}</p>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, marginTop: 16 }}>
-              <button
-                className="btn ghost-accent"
-                style={{ display: 'inline-flex', gap: 6 }}
-                onClick={() => setShowStarterPlans(true)}
-              >
-                <Sparkles size={16} strokeWidth={2.2} />{t("workouts.startWithPlan")}</button>
-              <Link
-                to="/treinos/rotina/nova"
-                className="btn ghost"
-                style={{ display: 'inline-flex' }}
-              >
-                <Plus size={16} />{t("workouts.createFromScratch")}</Link>
-            </div>
+            <p className="hint">{settings?.lang === 'en'
+              ? 'Choose an option above. Saved routines appear here, ready to train or schedule.'
+              : 'Escolha uma opção acima. Suas rotinas salvas aparecem aqui para treinar ou agendar.'}</p>
           </div>
         ) : (
           <>

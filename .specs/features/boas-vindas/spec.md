@@ -1,28 +1,18 @@
-# Boas-vindas e introdução
+# Boas-vindas e guia do Forja
 
-## Produto e UX
+A inicialização aguarda a abertura do banco local e a aplicação das preferências. Em caso de erro, oferece nova tentativa. Uma sessão ativa e a rota de pareamento `/conectar` seguem direto para o aplicativo.
 
-Ao abrir a Forja, mostrar uma abertura com a marca existente, grafite/âmbar e animação discreta de inicialização. O indicador é indeterminado: não representa progresso percentual do banco. Depois, apresentar quatro slides: planejar a semana, cadastrar equipamentos, registrar e acompanhar treinos, cuidar dos dados e sincronizar opcionalmente.
+## Entrada
 
-- Próximo, Voltar, navegação por etapa e Pular introdução; sem avanço automático.
-- Checkbox **Não mostrar a introdução novamente**, inicialmente desmarcado. Pular e concluir respeitam a opção.
-- Exemplos visuais feitos em HTML/SVG com ícones e gráfico de linha. Identificados como ilustrativos; nenhum dado fictício é inserido no banco.
-- PT/EN, temas existentes, layout móvel/desktop, foco por etapa e preferência de movimento reduzido.
-- Preservar a URL de entrada. Sessão ativa e link `/conectar` entram direto no app após inicialização.
+- A introdução explica o fluxo do primeiro treino, o armazenamento local e o envio opcional de dados ao provedor de IA.
+- Os atalhos abrem planos prontos, o assistente e a criação manual. Nenhum deles grava treinos sem confirmação.
+- **Não mostrar a introdução novamente** começa desmarcado. A preferência local `Settings.hideIntro` continua opcional em backups.
+- **Pular introdução** preserva a URL de entrada. **Hoje → Guia do Forja** permite rever o guia mesmo com a preferência ativada.
 
-## Aceite
+## Tour
 
-- [x] Abertura enquanto o IndexedDB inicializa; erro de abertura tem ação de tentar novamente.
-- [x] Quatro slides, navegação por teclado, pular e concluir.
-- [x] Preferência local `Settings.hideIntro?: boolean`, gravada apenas por ação explícita e aceita em backups antigos/novos.
-- [x] Intro volta no próximo carregamento se a opção não estiver marcada.
-- [x] Idioma, tema claro/escuro e movimento reduzido respeitados.
-- [x] Sem alterar rotinas, agenda, histórico ou URL durante a introdução.
+`AppStartup` monta `ProductTour` sobre o app. O diálogo nativo destaca o perfil, as ações de criação de Treinos, a agenda, o botão da sessão de Hoje e o acesso a Progresso. O tour não aplica modelos nem pede sugestões à IA. O usuário controla o avanço e pode sair a qualquer momento.
 
-## SDD e continuidade
+## Validação
 
-`main.tsx` cria uma única promise de inicialização fora do StrictMode e monta `AppStartup` imediatamente. A abertura aguarda essa promise e um intervalo visual curto; movimento reduzido elimina o intervalo. `AppStartup` só monta o app após o fluxo. A preferência vem de `getSettings`; a gravação usa `updateSettings`, com erro visível e nova tentativa. Preferências são locais, fora da sincronização de tabelas de treino. O checkbox fica no rodapé durante todos os slides.
-
-Estilos em `styles/startup.css`; Framer Motion já existente anima a troca de slides. A logo é `/favicon.svg`. Não instalar outro motor de animação nem gerar imagens para esse fluxo. Os gráficos e equipamentos dos exemplos permanecem separados dos registros reais.
-
-Validar mudanças com o build de produção: abrir/recarregar com a preferência marcada e desmarcada, verificar PT/EN, teclado, URL profunda, sessão ativa e pareamento. A validação em leitor de tela/aparelhos físicos continua pendente no estado do projeto.
+Use `pnpm test:onboarding` e `pnpm test:layout` no build de produção. Confira a preferência marcada e desmarcada, entrada por link, pareamento, navegação pelo teclado, recuperação do foco, idiomas, temas e movimento reduzido. Verifique se o destaque acompanha o alvo nas larguras móveis e de desktop, com e sem agenda. Os testes automatizados não substituem validação com leitor de tela em aparelho físico.

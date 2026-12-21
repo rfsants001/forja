@@ -1,6 +1,6 @@
 {
   "name": "forja",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "private": true,
   "license": "MIT",
   "description": "Forja — tracker de treino local-first, gamificado, dono dos seus dados. Melhor que o openGym.",
@@ -21,6 +21,8 @@
     "self-host:codex-probe": "node apps/server/src/codex-probe.mjs",
     "self-host:claude-login": "node apps/server/src/claude-login.mjs",
     "self-host:claude-probe": "node apps/server/src/claude-login.mjs --probe",
+    "test:layout": "pnpm --filter @forja/web build && node scripts/check-layout.mjs",
+    "test:onboarding": "pnpm --filter @forja/web build && node scripts/check-onboarding.mjs",
     "test:week": "pnpm --filter @forja/web build && node scripts/check-week.mjs",
     "test:wizard": "pnpm --filter @forja/web build && node scripts/check-wizard.mjs",
     "test:types": "pnpm --filter @forja/web build && node scripts/check-types.mjs",

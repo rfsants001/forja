@@ -44,16 +44,7 @@ const legFamilies=new Set(['squat','leg-press','lunge','hinge','hip-extension','
 const pushFamilies=new Set(['chest-press','overhead-press']);
 const pullFamilies=new Set(['vertical-pull','row']);
 
-// Defaults are product presets. No absolute weights or maximal attempts are inferred.
-export function prescribe(exercises,input,catalog,phase){
-  const strength=input.goal==='strength',endurance=input.goal==='endurance';
-  const light=input.week?.recovery==='light';
-  const beginner=input.trainingLevel==='beginner';
-  const role=input.week?.role??input.focus;
-  const family=e=>catalog.get(e.exerciseId).family;
-  const major=e=>mainFamilies.has(family(e));
-  const pinned=e=>input.pins?.includes(e.exerciseId);
-  const result=[...exercises].sort((a,b)=>Number(major(b))-Number(major(a))||Number(pinned(b))-Number(pinned(a)));
+export function sessionAnchors(result, role, family, pinned) {
   // Keep the essential patterns even if a short budget removes accessories.
   const keep=new Set(result.filter(pinned));
   const anchors=[];
@@ -64,6 +55,20 @@ export function prescribe(exercises,input,catalog,phase){
     const found=result.find(e=>pattern.has(family(e)));
     if(found){keep.add(found);anchors.push(found)}
   }
+  return {keep, anchors};
+}
+
+// Defaults are product presets. No absolute weights or maximal attempts are inferred.
+export function prescribe(exercises,input,catalog,phase){
+  const strength=input.goal==='strength',endurance=input.goal==='endurance';
+  const light=input.week?.recovery==='light';
+  const beginner=input.trainingLevel==='beginner';
+  const role=input.week?.role??input.focus;
+  const family=e=>catalog.get(e.exerciseId).family;
+  const major=e=>mainFamilies.has(family(e));
+  const pinned=e=>input.pins?.includes(e.exerciseId);
+  const result=[...exercises].sort((a,b)=>Number(major(b))-Number(major(a))||Number(pinned(b))-Number(pinned(a)));
+  const { keep, anchors } = sessionAnchors(result, role, family, pinned);
   if(phase===1)anchors.reverse();
   if(phase===2&&anchors.length>1)anchors.unshift(anchors.pop());
   const ordered=[...anchors,...result.filter(e=>!anchors.includes(e))];

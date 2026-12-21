@@ -227,6 +227,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
   useEffect(() => () => request.current?.abort(), []);
 
   function resetPreview() {
+    setTooShort(false);
     setResult(undefined);
     setSavedId('');
     setError('');
@@ -248,7 +249,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
     resetMultiPreview();
   }, [resetMultiPreview]);
 
-  const minimum=structured?3:exerciseCount;
+  const minimum=3;
   const todayISO=toISO(new Date());
   const localLogs=useMemo(()=>(workouts??[]).filter(w=>w.trainingVenue?w.trainingVenue===venue:currentProfile().venue===venue),[workouts,venue]);
   const statsFor=(role:TrainingRole)=>trainingStats(localLogs,settings,goal,role,todayISO);
@@ -268,7 +269,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
     setBusy(true);
     try {
       const draft = await post<CoachPlanResult>('/coach/plans', {
-        model, provider, goal, focus, minutes, venue, trainingLevel, lang: english ? 'en' : 'pt', exercises: options,
+        model, provider, goal, focus, minutes, venue, trainingLevel, fitDuration: true, lang: english ? 'en' : 'pt', exercises: options,
         week:{role:roleChoice,variant:0,days:1,previous:[]},performance:sharedStats(statsFor(roleChoice),settings),
         pins:pins.filter(id=>options.some(e=>e.id===id)),
         reference: shareReference&&reference ? { kind: reference.kind, exercises: reference.exercises }:undefined,
@@ -284,7 +285,10 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
         else setResult({...adaptDraft(draft,statsFor(roleChoice),weekCatalog,minutes,english,progress),trainingVenue:venue,trainingGoal:goal,trainingRole:roleChoice,effortNote:structured?effortNote(draft.week?.phase,false,english):undefined});
       }
     } catch (failure) {
-      if (!controller.signal.aborted) setError(syncMessage(failure, t));
+      if (!controller.signal.aborted) {
+        setError(syncMessage(failure, t));
+        setTooShort(failure instanceof SyncError && failure.code === 'SESSION_DURATION_TOO_SHORT');
+      }
     } finally {
       request.current = null;
       setBusy(false);
@@ -445,7 +449,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
               const repeat=(inBlock||(structured&&roleDays>=4))&&!source&&!week.some(d=>d.role===role&&d.reference)
                 && (!selectedGroups.length||daily)?previous[variant-(roleDays===4?2:3)]:undefined;
               const payload={
-                model, provider, goal, focus, minutes:strengthMinutes-reserved, venue, trainingLevel, lang: english ? 'en' : 'pt', exercises: candidates,
+                model, provider, goal, focus, minutes:strengthMinutes-reserved, venue, trainingLevel, fitDuration: true, lang: english ? 'en' : 'pt', exercises: candidates,
                 pins:pins.filter(id=>candidates.some(e=>e.id===id)),
                 emphasis:selectedGroups.length?{frequency,requested:batch?selectedGroups:requested,volume:selectedGroups.map(group=>({group,...exposure(weekCatalog,history.flat(),group)}))}:undefined,
                 performance:sharedStats(statsFor(role),settings),
@@ -798,17 +802,19 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
               <select aria-labelledby="coach-level-label" aria-describedby="coach-level-help" value={trainingLevel}
                 onChange={(event) => { setTrainingLevel(event.target.value as TrainingLevel); resetPreview(); resetMultiPreview(); }}>
                 {(['beginner', 'intermediate', 'advanced'] as const).map((value) => <option key={value} value={value}>
-                  {(step||structured||fullWeek)?t('coach.level.'+value,[trainingLevelCounts[value]]).split(' · ')[0]:t('coach.level.' + value, [trainingLevelCounts[value]])}
+                  {t('coach.level.'+value,[trainingLevelCounts[value]]).split(' · ')[0]}
                 </option>)}
               </select>
-              <span className="hint" id="coach-level-help">{(structured||fullWeek)?(english?'Exercise count adapts to the time and daily priorities.':'A quantidade se ajusta ao tempo e aos grupos diários.'):t('coach.levelHelp')}</span>
+              <span className="hint" id="coach-level-help">{english ? 'Exercise count adapts to your time and daily priorities.' : 'A quantidade de exercícios se ajusta ao tempo e aos grupos diários.'}</span>
             </label>
   </>);
+  const quickMinutes = weightLoss && (single || (!dailyCardio && !usesDedicatedCardio)) ? 30 : 20;
   const durationField=(<>
     <label><span id="coach-duration-label">{dailyCardio&&separateCardio?(english?'Strength training (min)':'Musculação (min)'):t('coach.minutes')}</span><input type="number" required min={15} max={90} value={minutes || ''}
               aria-labelledby="coach-duration-label" aria-describedby="coach-duration-help"
               onChange={(event) => { setMinutes(Number(event.target.value)); resetPreview(); resetMultiPreview(); }} />
-              <button type="button" className="btn ghost" onClick={()=>{setMinutes(20);if(!step)setTrainingLevel('beginner');resetPreview();resetMultiPreview()}}>{(structured||step>0)?(english?'20 min · Short session':'20 min · Treino curto'):(english?'20 min · 4 movements':'20 min · 4 movimentos')}</button>
+              <button type="button" className="btn ghost" onClick={()=>{setMinutes(quickMinutes);resetPreview();resetMultiPreview()}}>
+                {quickMinutes} min · {english?'Short session':'Treino curto'}</button>
               <span className="hint" id="coach-duration-help">{dailyCardio&&separateCardio?(english?'Strength only, including rest.':'Só musculação, incluindo descansos.'):t('coach.sessionDurationHelp')}</span></label>
   </>);
   const cycleSettings=(<>
@@ -923,6 +929,9 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
       timeline.map(d=><div key={d.weekday}><dt>{t('wd.full.'+d.weekday)}</dt><dd>{d.label}</dd></div>)}
     {!single&&!!selectedGroups.length&&<div><dt>Extras</dt><dd>{selectedGroups.map(groupLabel).join(' · ')}</dd></div>}
   </dl>;
+  const extendTime = minutes < 90 && <button className="btn ghost" type="button"
+    onClick={() => { setMinutes(Math.min(90, Math.max(30, minutes + 10))); resetPreview(); resetMultiPreview(); setError(''); }}>
+    {english ? 'Increase to ' : 'Aumentar para '}{Math.min(90, Math.max(30, minutes + 10))} min</button>;
   const adviceInfo=<p className="hint">{english?'One request shares location, goal, level, days and duration with ':'Uma consulta envia local, objetivo, nível, dias e duração para '}{destination||provider} · {model}.</p>;
 
   return (
@@ -998,6 +1007,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
           <p className="hint">{english?'Review your draft before saving. Generating a week may use multiple requests.':'A geração pode usar várias consultas. Você revisa o treino antes de salvar na agenda.'}</p>
           <strong>{destination||provider} · {model||(english?'Connect an AI provider to generate':'Conecte a IA para gerar')}</strong>
           {preferences}
+          {tooShort && single && extendTime}
           {invalidRole&&<p role="alert">{t('coach.completeDayTypes')}</p>}
           {invalidTime&&<p role="alert">{english?'Review duration and cardio.':'Confira a duração e o cardio.'}</p>}
           {preferenceConflict&&<p role="alert">{pinWarning(absentPins)}</p>}
@@ -1122,6 +1132,7 @@ export function CoachPlan({ exercises, workouts, settings, model, destination, p
       </details>}
 
       {error && <p className="feedback error" role="alert">{error}</p>}
+      {tooShort && !step && !planDays.length && extendTime}
       {generatingDay && (
         <p className="hint" role="status">{t('coach.generatingDay', [generatingDay.current, generatingDay.total])}</p>
       )}

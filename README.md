@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rfsants001/forja/releases/latest/download/Forja-Windows-x64.exe"><img src="assets/brand/download-windows.svg" width="360" alt="Baixar Forja para Windows 10 ou 11, x64" /></a>
+  <a href="https://github.com/rfsants001/forja/releases/latest/download/Forja-Windows-x64.exe"><img src="assets/brand/download-windows.svg" width="360" alt="Baixar Forja 0.6.0 para Windows 10 ou 11, x64" /></a>
   <br />
-  <strong>Última publicação · Windows x64</strong> · Instalador sem assinatura digital
+  <strong>Forja 0.6.0 · Windows x64</strong> · Instalador sem assinatura digital
   <br />
   <a href="#windows-x64">Como instalar</a> · <a href="#screenshots">Ver telas</a> · <a href="#run-locally">Rodar a versão web</a>
 </p>
@@ -31,7 +31,7 @@
 
 [Baixar Forja para Windows x64](https://github.com/rfsants001/forja/releases/latest/download/Forja-Windows-x64.exe) · [Notas da versão e SHA-256](https://github.com/rfsants001/forja/releases/latest)
 
-Execute **Forja-Windows-x64.exe** para instalar somente para o usuário atual. Abra **Forja** pelo menu Iniciar. Não é necessário instalar Node para executar o aplicativo empacotado. A versão de teste ainda não tem assinatura digital. Para remover o programa, use **Configurações → Aplicativos → Forja**. O desinstalador preserva seus dados de treino.
+Execute **Forja-Windows-x64.exe** para instalar somente para o usuário atual. Abra **Forja** pelo menu Iniciar. Não é necessário instalar Node para executar o aplicativo empacotado. O instalador é distribuído sem assinatura digital. Para remover o programa, use **Configurações → Aplicativos → Forja**. O desinstalador preserva seus dados de treino.
 
 O aplicativo usa a porta local 35577. Os dados da versão web e do desktop ficam em armazenamentos separados. Para migrar, exporte o backup no navegador e importe no perfil correspondente no desktop. A instalação não transfere dados automaticamente.
 
@@ -52,6 +52,18 @@ Use **Hoje → Criar perfil** ou **Perfil → Perfis de treino**. O perfil inici
 - Em **Dispositivos**, o proprietário pode arquivar e restaurar até 64 perfis adicionais ativos. Arquivar no servidor pausa a sincronização, preserva o banco e mantém as permissões para uma futura restauração. Confira o ID antes de liberar um perfil com nome repetido.
 - Se um treino estiver aberto em outro perfil, use **Retomar treino**. Ao importar um backup, confira a origem, o destino e as chaves que serão sobrescritas. Arquivos antigos sem identificação exigem confirmação. Os identificadores ajudam a conferir a origem, mas não comprovam autenticidade.
 - Para distribuir uma compilação assinada, use o SignTool com um certificado de assinatura de código válido. Execute `scripts/sign-windows.ps1 -Stage App -Thumbprint <identificador>` no Windows sobre o pacote gerado, gere o instalador com `node scripts/windows-installer.mjs` e execute o mesmo script com `-Stage Installer`. A distribuição local sem certificado fica sem assinatura.
+
+## Como começar na 0.6.0
+
+Em **Hoje → Guia do Forja**, faça o tour de cinco etapas. Ele mostra como separar casa e academia, montar uma rotina, organizar a semana, registrar uma sessão e conferir a evolução. Use **Avançar**, **Voltar**, as setas ou **Esc**. O tour não cria treinos nem usa a IA.
+
+- **Planos prontos** mostra quatro modelos. Confira os dias antes de aplicar. Por padrão, os dias já ocupados são preservados.
+- **Criar com IA** usa o provedor e o modelo que você conectar. Revise local, equipamentos, objetivo, duração e proposta antes de salvar. Se o tempo apertar, o assistente pode reduzir acessórios. Se os movimentos principais e os descansos não couberem, aumente a duração ou retire extras.
+- **Nova rotina** permite definir a carga alvo em kg e agendar nos dias livres. Deixe os dias em branco para salvar só na biblioteca.
+- **Duplicar rotina** abre uma cópia editável. As séries, metas e progressões são copiadas. Histórico, vínculo com o ciclo e agenda ficam na original.
+- **Importar plano** abre a importação de JSON com exemplo e prévia. Para arquivos exportados pelo Forja, use o link **Importar plano compartilhado pelo Forja**.
+
+A introdução pode ser pulada. Marque **Não mostrar a introdução novamente** para entrar direto no aplicativo. O guia continua disponível em **Hoje**.
 
 ## Progressão e ciclos na 0.5.1
 
@@ -124,7 +136,7 @@ A versão do código local pode estar adiante da publicação no botão de downl
 
 ### Validação
 
-Use `pnpm test` para os testes de núcleo e servidor, incluindo 64 combinações de local, frequência e duração. Os comandos `pnpm test:wizard`, `pnpm test:types`, `pnpm test:review`, `pnpm test:week` e `pnpm test:offline` exercitam os fluxos no Chromium com dados descartáveis. Os testes de tipos e revisão usam respostas de IA simuladas. Para o modelo de seis dias com abdômen, execute `FORJA_PRESET=1 FORJA_ABS=1 pnpm test:week` no WSL.
+Use `pnpm test` para os testes de núcleo e servidor, incluindo 1.296 combinações de objetivo, divisão, nível, local e duração e 64 cenários de corpo inteiro. Os comandos `pnpm test:layout`, `pnpm test:onboarding`, `pnpm test:wizard`, `pnpm test:types`, `pnpm test:review`, `pnpm test:week` e `pnpm test:offline` exercitam os fluxos no Chromium com dados descartáveis. Os testes automatizados usam respostas de IA simuladas. Para o modelo de seis dias com abdômen, execute `FORJA_PRESET=1 FORJA_ABS=1 pnpm test:week` no WSL.
 
 ## Planejamento semanal e acesso à IA no Windows
 

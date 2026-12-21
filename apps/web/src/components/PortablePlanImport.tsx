@@ -73,6 +73,9 @@ export function PortablePlanImport({ catalog, onBusyChange }: {
 
   return <div className="portable-import">
     <p className="hint">{t('port.intro')}</p>
+    {!routines.length && <Link className="shared-plan-link" to="/perfil#profile-plan">
+      {document.documentElement.lang === 'en' ? 'Import a plan shared by another Forja user' : 'Importar plano compartilhado pelo Forja'}
+    </Link>}
     {!saved && <>
       <input ref={fileInput} id={id + '-file'} type="file" tabIndex={-1} className="visually-hidden"
         aria-label={t('port.file')} accept=".json,application/json" disabled={busy}

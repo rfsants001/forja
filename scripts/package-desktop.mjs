@@ -1,13 +1,14 @@
 import {packager} from '@electron/packager';
 import {build} from 'esbuild';
-import {cp,writeFile,mkdtemp,mkdir} from 'node:fs/promises';
+import {cp,readFile,writeFile,mkdtemp,mkdir} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 
+const {version}=JSON.parse(await readFile('package.json','utf8'));
 const stage=await mkdtemp(join(tmpdir(),'forja-build-'));
 const dir=join(stage,'app');
 await mkdir(dir);
-await writeFile(join(dir,'package.json'),JSON.stringify({name:'forja',productName:'Forja',version:'0.5.1',main:'main.mjs',type:'module',license:'MIT'}));
+await writeFile(join(dir,'package.json'),JSON.stringify({name:'forja',productName:'Forja',version,main:'main.mjs',type:'module',license:'MIT'}));
 await cp('apps/desktop/forja.ico',join(dir,'forja.ico'));
 await cp('apps/desktop/main.mjs',join(dir,'main.mjs'));
 await cp('LICENSE',join(dir,'LICENSE'));
