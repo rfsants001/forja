@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rfsants001/forja/releases/latest/download/Forja-Windows-x64.exe"><img src="assets/brand/download-windows.svg" width="360" alt="Baixar Forja 0.6.0 para Windows 10 ou 11, x64" /></a>
+  <a href="https://github.com/rfsants001/forja/releases/latest/download/Forja-Windows-x64.exe"><img src="assets/brand/download-windows.svg" width="360" alt="Baixar Forja 0.7.0 para Windows 10 ou 11, x64" /></a>
   <br />
-  <strong>Forja 0.6.0 · Windows x64</strong> · Instalador sem assinatura digital
+  <strong>Forja 0.7.0 · Windows x64</strong> · Atualizações automáticas
   <br />
   <a href="#windows-x64">Como instalar</a> · <a href="#screenshots">Ver telas</a> · <a href="#run-locally">Rodar a versão web</a>
 </p>
@@ -35,7 +35,16 @@ Execute **Forja-Windows-x64.exe** para instalar somente para o usuário atual. A
 
 O aplicativo usa a porta local 35577. Os dados da versão web e do desktop ficam em armazenamentos separados. Para migrar, exporte o backup no navegador e importe no perfil correspondente no desktop. A instalação não transfere dados automaticamente.
 
-Para gerar o instalador a partir do código, instale Node 24, pnpm e NSIS 3 com `makensis` no PATH. Execute `pnpm install --frozen-lockfile` e depois `pnpm desktop:windows`. O resultado fica em `dist/desktop/Forja-Windows-x64.exe`.
+### Atualizações do Windows
+
+**Usa a 0.6.x ou anterior?** Feche o Forja e rode o instalador da 0.7.0 uma última vez, sem desinstalar. Seus perfis e treinos continuam no mesmo lugar.
+
+- **Perfil → Atualizações** mostra a versão, o horário da última consulta e o histórico de novidades. A consulta ao GitHub ocorre ao abrir e a cada 24 horas. Os controles de consulta, download e instalação são independentes. Treinos e credenciais de IA ficam fora dessas requisições.
+- Por padrão, o Forja baixa versões estáveis em segundo plano e instala ao fechar. **Atualizar e reiniciar** aplica na hora. **Mais tarde** adia até a próxima abertura. Finalize o treino em todos os perfis e feche editores e diálogos para liberar a instalação.
+- A participação em betas é opcional. Ao sair, o aplicativo espera uma versão estável mais recente. A versão web continua com seu mecanismo próprio de atualização.
+- O aplicativo confere a assinatura Ed25519 dos metadados, o tamanho e o SHA-256 do instalador. O instalador é extraído em outra pasta antes de substituir o programa. O certificado Authenticode do Windows é independente e não acompanha o instalador.
+
+Para compilar, instale Node 24, pnpm e NSIS 3 com `makensis` no PATH. O auxiliar usa o compilador .NET Framework do Windows ou do WSL. Em Linux sem Windows, instale `mono-mcs`. Execute `pnpm install --frozen-lockfile` e `pnpm desktop:windows`. O resultado fica em `dist/desktop/Forja-Windows-x64.exe`. Veja [como validar e publicar](releases/README.md).
 
 ## Perfis de treino
 

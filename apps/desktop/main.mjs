@@ -3,16 +3,20 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createForjaServer } from './server.mjs';
+import { attachUpdates, isInstalled } from './desktop-updates.mjs';
 
 import { randomUUID } from 'node:crypto';
 const desktopToken=randomUUID();
 const origin='http://127.0.0.1:35577';
 let server;
 let main;
-function openWindow() {
+async function openWindow() {
+  const updates = await isInstalled();
   main=new BrowserWindow({icon:join(app.getAppPath(),'forja.ico'),width:1320,height:900,minWidth:360,minHeight:550,
     backgroundColor:'#141412',autoHideMenuBar:true,
-    webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true}});
+    webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,
+      ...(updates ? {preload:join(app.getAppPath(),'preload.cjs')} : {})}});
+  if (updates) attachUpdates(main,origin);
   const external=url=>{
     if(!URL.canParse(url))return;
     const target=new URL(url);

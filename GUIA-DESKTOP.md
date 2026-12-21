@@ -1,10 +1,18 @@
-# Forja 0.6.1 · Windows x64
+# Forja 0.7.0 · Windows x64
 
 ## Desktop
 
 Execute Forja-Windows-x64.exe e abra Forja pelo menu Iniciar. O instalador é por usuário e não tem assinatura digital.
 
 O desktop usa a porta local 35577 e grava em um perfil próprio. O navegador e o aplicativo têm bancos separados. Para levar o histórico ao desktop, use o backup no Perfil ou o pareamento com a instalação self-hosted. Preserve uma cópia do backup antes da importação.
+
+## Atualizações na 0.7.0
+
+Quem vem da 0.6.x ou anterior precisa fechar o aplicativo e instalar a 0.7.0 por cima uma vez. A partir daí, o Forja consulta o GitHub ao abrir e a cada 24 horas. Você pode desativar a consulta, o download em segundo plano ou a instalação ao fechar em **Perfil → Atualizações**. Abra **Histórico de novidades** para consultar as versões publicadas.
+
+Em **Hoje** ou **Treinos**, use **Ver novidades**, **Atualizar e reiniciar** ou **Mais tarde**. Adiar mantém o pacote para a próxima abertura. Um treino aberto em qualquer perfil impede a instalação. Salve também as edições antes de reiniciar. O aplicativo continua funcionando sem internet.
+
+As betas são opcionais e podem ser instáveis. Ao desativá-las, você recebe a próxima versão estável superior à instalada. O Forja valida a assinatura dos metadados e a integridade do pacote. Em caso de erro, confira a conexão e o espaço em disco e use **Verificar agora**.
 
 ## Primeiros passos na 0.6.1
 

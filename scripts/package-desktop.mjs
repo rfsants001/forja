@@ -10,7 +10,9 @@ const dir=join(stage,'app');
 await mkdir(dir);
 await writeFile(join(dir,'package.json'),JSON.stringify({name:'forja',productName:'Forja',version,main:'main.mjs',type:'module',license:'MIT'}));
 await cp('apps/desktop/forja.ico',join(dir,'forja.ico'));
-await cp('apps/desktop/main.mjs',join(dir,'main.mjs'));
+for (const name of ['main.mjs', 'desktop-updates.mjs', 'preload.cjs', 'updates.mjs', 'update-feed.mjs']) {
+  await cp('apps/desktop/'+name, join(dir, name));
+}
 await cp('LICENSE',join(dir,'LICENSE'));
 await cp('apps/web/src/styles/fonts',join(dir,'font-licenses'),{recursive:true,filter:p=>!p.endsWith('.woff2')});
 await cp('apps/web/dist',join(dir,'web'),{recursive:true});

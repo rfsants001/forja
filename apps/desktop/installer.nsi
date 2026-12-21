@@ -1,7 +1,7 @@
 Unicode true
 RequestExecutionLevel user
 Name "Forja"
-VIProductVersion "${FORJA_VERSION}.0"
+VIProductVersion "${FORJA_NUMERIC_VERSION}.0"
 VIAddVersionKey "ProductName" "Forja"
 VIAddVersionKey "FileDescription" "Instalador do Forja"
 VIAddVersionKey "LegalCopyright" "Forja · MIT"
@@ -12,6 +12,7 @@ InstallDir "$LOCALAPPDATA\Programs\Forja"
 SetCompressor zlib
 !define KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Forja"
 !include "MUI2.nsh"
+!include "FileFunc.nsh"
 !define MUI_ICON "forja.ico"
 !define MUI_UNICON "forja.ico"
 !insertmacro MUI_PAGE_INSTFILES
@@ -23,6 +24,16 @@ Section
   SetOutPath "$INSTDIR"
   File /r "../../dist/desktop/Forja-win32-x64/*"
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
+  FileOpen $0 "$INSTDIR\forja-installed.txt" w
+  FileWrite $0 "${FORJA_VERSION}"
+  FileClose $0
+  ; The update helper validates this separate stage before switching directories.
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/ForjaStage" $1
+  IfErrors register
+  Return
+  register:
   CreateShortcut "$SMPROGRAMS\Forja.lnk" "$INSTDIR\Forja.exe" "" "$INSTDIR\resources\app\forja.ico" 0
   WriteRegStr HKCU "${KEY}" "DisplayName" "Forja"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${FORJA_VERSION}"
@@ -37,6 +48,7 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\Forja.lnk"
   !include "../../dist/desktop/installed-files.nsh"
   Delete "$INSTDIR\Desinstalar.exe"
+  Delete "$INSTDIR\forja-installed.txt"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${KEY}"
 SectionEnd

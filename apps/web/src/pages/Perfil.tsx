@@ -1,3 +1,4 @@
+import { UpdatePanel } from '../components/DesktopUpdates';
 import { GuideContext } from '../components/AppStartup';
 import { TrainingProfiles } from '../components/TrainingProfiles';
 import { errorMessage } from '../lib/ui-error';
@@ -1172,6 +1173,7 @@ export function Perfil() {
       </div>
 
       <nav className="page-sections" aria-label={t('port.profileSections')}>
+        {window.forjaUpdates && <a href="#profile-updates">{settings.lang === 'en' ? 'Updates' : 'Atualizações'}</a>}
         <a href="#profile-offline">{t('offline.title')}</a>
         <a href="#profile-settings">{t('perf.settingsTitle')}</a>
         <a href="#importar-historico">{t('perf.importTitle')}</a>
@@ -1200,6 +1202,7 @@ export function Perfil() {
           {rawSettings === undefined ? <p role="status" className="hint">{t("ui.loadingPreferences")}</p> : <SettingsSection settings={settings} />}
         </section>
         <div className="profile-data">
+          {window.forjaUpdates && <UpdatePanel en={settings.lang === 'en'} />}
           <section id="profile-offline" className="card"><OfflinePanel /></section>
           <section aria-labelledby="profile-weight">
             <h2 className="section-title" id="profile-weight" tabIndex={-1}>{t("perf.weightTitle")}</h2>

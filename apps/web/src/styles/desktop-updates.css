@@ -1,0 +1,48 @@
+.desktop-updates, .desktop-notice {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.desktop-updates { scroll-margin-top: 24px; }
+.desktop-updates header, .desktop-updates .update-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.desktop-updates h2 { font: 700 16px/1.35 var(--font-body); }
+.desktop-updates header > svg, .update-link { color: var(--accent); }
+.desktop-updates p, .desktop-notice p { font-size: 13px; color: var(--text-2); margin: 4px 0 0; }
+.desktop-updates .update-error { color: var(--danger); }
+.desktop-updates .update-success { display: flex; align-items: center; gap: 6px; color: var(--ok); }
+.desktop-updates .update-option { border-bottom: 1px solid var(--border-soft); min-height: 46px; padding: 8px 0; cursor: pointer; }
+.desktop-updates .update-option input {
+  flex: none; appearance: none; width: 40px; min-height: 24px; height: 24px; margin: 0;
+  cursor: pointer; border-radius: 14px; border: 1px solid var(--control-border);
+  background: var(--surface-2); padding: 3px; transition: background .18s ease;
+}
+.desktop-updates .update-option input::before {
+  content: ''; display: block; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--text-2); transition: transform .18s ease;
+}
+.desktop-updates .update-option input:checked { background: var(--accent); }
+.desktop-updates .update-option input:checked::before { transform: translateX(16px); background: #21170f; }
+.desktop-updates .update-option input:disabled { cursor: wait; opacity: .65; }
+.update-offer {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: 10px 20px; border-inline-start: 3px solid var(--accent); border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface)); padding: 14px;
+}
+.update-offer progress { display: block; width: min(100%, 280px); height: 10px; margin-top: 6px; accent-color: var(--accent); }
+.update-actions { display: flex; gap: 6px 16px; align-items: center; flex-wrap: wrap; }
+.update-actions .update-link {
+  font: 650 13px/1.4 var(--font-body); display: inline-flex; align-items: center; gap: 6px;
+  background: none; min-height: 38px; padding: 5px 0; border: 0; cursor: pointer;
+}
+.update-link:hover { text-decoration: underline; }
+.update-notes { white-space: pre-line; flex: 1 0 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion=off]) .update-busy { animation: update-spin 1.5s linear infinite; }
+  html:not([data-motion=off]) :is(.desktop-notice, .update-notes) { animation: update-in .24s ease-out both; }
+}
+@keyframes update-spin { to { transform: rotate(360deg); } }
+@keyframes update-in { from { opacity: 0; transform: translateY(-4px); } }
