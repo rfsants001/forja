@@ -1,6 +1,6 @@
 {
   "name": "forja",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "license": "MIT",
   "description": "Forja — tracker de treino local-first, gamificado, dono dos seus dados. Melhor que o openGym.",

@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/rfsants001/forja/releases/latest/download/Forja-Windows-x64.exe"><img src="assets/brand/download-windows.svg" width="360" alt="Baixar Forja 0.7.0 para Windows 10 ou 11, x64" /></a>
+  <a href="https://github.com/rfsants001/forja/releases/latest/download/Forja-Windows-x64.exe"><img src="assets/brand/download-windows.svg" width="360" alt="Baixar Forja 0.7.1 para Windows 10 ou 11, x64" /></a>
   <br />
-  <strong>Forja 0.7.0 · Windows x64</strong> · Atualizações automáticas
+  <strong>Forja 0.7.1 · Windows x64</strong> · Atualizações automáticas
   <br />
   <a href="#windows-x64">Como instalar</a> · <a href="#screenshots">Ver telas</a> · <a href="#run-locally">Rodar a versão web</a>
 </p>
@@ -31,13 +31,15 @@
 
 [Baixar Forja para Windows x64](https://github.com/rfsants001/forja/releases/latest/download/Forja-Windows-x64.exe) · [Notas da versão e SHA-256](https://github.com/rfsants001/forja/releases/latest)
 
-Execute **Forja-Windows-x64.exe** para instalar somente para o usuário atual. Abra **Forja** pelo menu Iniciar. Não é necessário instalar Node para executar o aplicativo empacotado. O instalador é distribuído sem assinatura digital. Para remover o programa, use **Configurações → Aplicativos → Forja**. O desinstalador preserva seus dados de treino.
+Execute o instalador do Windows e siga as telas de boas-vindas e conclusão. A instalação é por usuário e cria atalhos do **Forja** no menu Iniciar e na área de trabalho. As atualizações automáticas preservam sua escolha se você remover o atalho da área de trabalho. O aplicativo empacotado dispensa o Node. O instalador é distribuído sem assinatura digital. Para remover o programa, use **Configurações → Aplicativos → Forja**. O desinstalador remove os atalhos dessa instalação e preserva seus dados de treino.
 
 O aplicativo usa a porta local 35577. Os dados da versão web e do desktop ficam em armazenamentos separados. Para migrar, exporte o backup no navegador e importe no perfil correspondente no desktop. A instalação não transfere dados automaticamente.
 
 ### Atualizações do Windows
 
-**Usa a 0.6.x ou anterior?** Feche o Forja e rode o instalador da 0.7.0 uma última vez, sem desinstalar. Seus perfis e treinos continuam no mesmo lugar.
+**Já usa a 0.7.0?** Abra o Forja e aguarde o download. Feche o aplicativo para instalar a atualização ou use **Perfil → Atualizações → Verificar agora**. A atualização mantém seus atalhos. Para recriar um atalho ausente na área de trabalho, execute o instalador novamente.
+
+**Usa a 0.6.x ou anterior?** Feche o Forja e rode o instalador mais recente uma última vez, sem desinstalar. Seus perfis e treinos continuam no mesmo lugar.
 
 - **Perfil → Atualizações** mostra a versão, o horário da última consulta e o histórico de novidades. A consulta ao GitHub ocorre ao abrir e a cada 24 horas. Os controles de consulta, download e instalação são independentes. Treinos e credenciais de IA ficam fora dessas requisições.
 - Por padrão, o Forja baixa versões estáveis em segundo plano e instala ao fechar. **Atualizar e reiniciar** aplica na hora. **Mais tarde** adia até a próxima abertura. Finalize o treino em todos os perfis e feche editores e diálogos para liberar a instalação.
